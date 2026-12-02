@@ -44,7 +44,7 @@ curl -sS -G "https://boron.sh/api/render.png" \
 curl -sS https://boron.sh/api/docs
 ```
 
-Or use the zero-dependency [`boron` CLI](packages/cli) wrapper:
+Or install the zero-dependency [`boron-cli`](packages/cli) package (`npm install -g boron-cli` or `npx boron-cli`):
 
 ```bash
 # Pipe colored output

@@ -54,7 +54,7 @@ curl -sS -G "https://boron.sh/api/render.png" \
   -o ./out.png
 ```
 
-GET responses are cached immutably at the CDN edge. You can also render any `boron.sh/?...` share link directly by replacing `https://boron.sh/?` with `https://boron.sh/api/render?`.
+GET responses are cached at the CDN edge. You can also render any `boron.sh/?...` share link directly by replacing `https://boron.sh/?` with `https://boron.sh/api/render?`.
 
 Fetch live API documentation and current valid values over HTTP:
 
@@ -63,13 +63,16 @@ curl -sS "https://boron.sh/api/docs"
 curl -sS "https://boron.sh/api/docs?format=json"
 ```
 
-## 3. Generate with the `boron` CLI (when installed)
+## 3. Generate with the `boron` CLI
 
-When `boron` is on `PATH` (from `packages/cli` or a global install of `boron-cli`), it wraps the same HTTP API and prints the saved path followed by the editable `boron.sh` link:
+Install globally with `npm install -g boron-cli` to get the `boron` command, or invoke on demand with `npx boron-cli@0.1.0`. It wraps the same HTTP API with zero runtime dependencies and prints the saved path followed by the editable `boron.sh` link:
 
 ```bash
 # Pipe colored output from stdin
 FORCE_COLOR=1 pnpm test 2>&1 | boron -o ./pnpm-test.png --title "pnpm test"
+
+# Or run on demand with npx (pinned version)
+FORCE_COLOR=1 git status | npx boron-cli@0.1.0 -o ./status.png
 
 # Run a command directly (captures color via PTY and prepends "$ <cmd>")
 boron --theme dracula -o ./git-log.png -- git log --oneline -10

@@ -262,8 +262,8 @@ export function buildApiDocs(baseUrl: string = DEFAULT_BASE_URL): ApiDocsSchema 
         command: `# Replace https://boron.sh/?... with ${origin}/api/render?...`,
       },
       {
-        title: "Use the boron CLI (zero-dependency wrapper over this API)",
-        command: `FORCE_COLOR=1 pnpm test | boron -o test.png --theme dracula --title "pnpm test"`,
+        title: "Use the boron CLI (`npm i -g boron-cli` or `npx boron-cli`)",
+        command: `FORCE_COLOR=1 pnpm test | npx boron-cli -o test.png --theme dracula --title "pnpm test"`,
       },
     ],
   };

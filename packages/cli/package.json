@@ -27,7 +27,7 @@
     "node": ">=18"
   },
   "bin": {
-    "boron": "./bin/boron.mjs"
+    "boron": "bin/boron.mjs"
   },
   "files": [
     "bin",
