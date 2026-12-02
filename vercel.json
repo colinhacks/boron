@@ -2,12 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "installCommand": "curl -fsSL https://nubjs.com/install.sh | bash -s 0.6.0 && $HOME/.nub/bin/nub install",
-  "buildCommand": "$HOME/.nub/bin/nub run build",
+  "buildCommand": "$HOME/.nub/bin/nub run build && rm -rf node_modules",
   "outputDirectory": "dist",
   "cleanUrls": true,
   "functions": {
-    "api/*.ts": {
-      "includeFiles": "src/assets/fonts/*.woff2"
+    "api/*.mjs": {
+      "includeFiles": "{api/_lib/fonts/*.woff2,node_modules/@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm,node_modules/@jsquash/webp/codec/enc/webp_enc.wasm,node_modules/@resvg/resvg-wasm/index_bg.wasm}"
     }
   },
   "rewrites": [

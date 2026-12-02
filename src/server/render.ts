@@ -52,11 +52,20 @@ const fontDataUrlCache = new Map<string, Promise<string>>();
 const ttfPathCache = new Map<string, Promise<string>>();
 
 function resolveFontPath(filename: string): string {
+  // 1. Bundled alongside `api/_lib/http.mjs` in Vercel builds.
+  const besideBundle = fileURLToPath(new URL(`./fonts/${filename}`, import.meta.url));
+  if (existsSync(besideBundle)) return besideBundle;
+
+  // 2. Static source path when running directly from `src/server/render.ts`.
   const url = FONT_URLS[filename];
   if (url) {
     const resolved = fileURLToPath(url);
     if (existsSync(resolved)) return resolved;
   }
+
+  // 3. Process-cwd fallbacks for Vercel `includeFiles`.
+  const apiFonts = path.join(process.cwd(), "api", "_lib", "fonts", filename);
+  if (existsSync(apiFonts)) return apiFonts;
   return path.join(process.cwd(), "src", "assets", "fonts", filename);
 }
 
@@ -223,9 +232,9 @@ async function embeddedFontCssFromDisk(usage: FontUsage<FontFaceSpec>): Promise<
   return rules.join("\n");
 }
 
-function readWasmFile(specifier: string, fallbackRelative: string): Promise<Buffer> {
+function readWasmFile(resolvePath: () => string, fallbackRelative: string): Promise<Buffer> {
   try {
-    return readFile(require.resolve(specifier));
+    return readFile(resolvePath());
   } catch {
     return readFile(path.join(process.cwd(), "node_modules", fallbackRelative));
   }
@@ -271,7 +280,10 @@ function getRasterizer(): Promise<Rasterizer> {
         };
       } catch {
         const { Resvg, initWasm } = await import("@resvg/resvg-wasm");
-        const wasm = await readWasmFile("@resvg/resvg-wasm/index_bg.wasm", "@resvg/resvg-wasm/index_bg.wasm");
+        const wasm = await readWasmFile(
+          () => require.resolve("@resvg/resvg-wasm/index_bg.wasm"),
+          "@resvg/resvg-wasm/index_bg.wasm",
+        );
         await initWasm(wasm);
         return async (svg, fontFiles) => {
           const fontBuffers = await Promise.all(fontFiles.map(readFontBytes));
@@ -299,7 +311,7 @@ let jpegReady: Promise<void> | null = null;
 function ensureJpeg(): Promise<void> {
   if (!jpegReady) {
     jpegReady = readWasmFile(
-      "@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm",
+      () => require.resolve("@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm"),
       "@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm",
     ).then(async (wasm) => {
       const compiled = await WebAssembly.compile(new Uint8Array(wasm));
@@ -322,7 +334,7 @@ let webpReady: Promise<WebpEncoderModule> | null = null;
 function ensureWebp(): Promise<WebpEncoderModule> {
   if (!webpReady) {
     webpReady = readWasmFile(
-      "@jsquash/webp/codec/enc/webp_enc.wasm",
+      () => require.resolve("@jsquash/webp/codec/enc/webp_enc.wasm"),
       "@jsquash/webp/codec/enc/webp_enc.wasm",
     ).then(async (wasm) => {
       const compiled = await WebAssembly.compile(new Uint8Array(wasm));

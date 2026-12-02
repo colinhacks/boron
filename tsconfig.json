@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noEmit": true
   },
-  "include": ["src", "api", "vite.config.ts"]
+  "include": ["src", "vite.config.ts"]
 }
