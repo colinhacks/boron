@@ -66,7 +66,30 @@ describe("sanitizing", () => {
     // Both short forms land on the same six digits the picker would write.
     expect(sanitizeBackgroundId("#f60")).toBe("#ff6600");
     expect(sanitizeBackgroundId("#F60")).toBe("#ff6600");
-    for (const rejected of ["rebeccapurple", "#ff660", "#gggggg", "#ff66000", "red", "#", "rgb(1,2,3)"]) {
+    for (const rejected of ["rebeccapurple", "#ff660", "#gggggg", "#ff66000", "red-ish", "#", "rgb(1,2,3)"]) {
+      expect(sanitizeBackgroundId(rejected), rejected).toBe(DEFAULT_BACKGROUND_ID);
+    }
+  });
+
+  it("keeps solid presets and custom gradients in canonical spelling, and rejects malformed ones", () => {
+    expect(sanitizeBackgroundId("orange")).toBe("orange");
+    expect(sanitizeBackgroundId("solid:orange")).toBe("solid:orange");
+    expect(sanitizeBackgroundId("solid:mint")).toBe("solid:mint");
+    expect(sanitizeBackgroundId("solid:nope")).toBe(DEFAULT_BACKGROUND_ID);
+
+    expect(sanitizeBackgroundId("#ff9526,#ea580c")).toBe("#ff9526,#ea580c");
+    expect(sanitizeBackgroundId("#F60,#09F@135")).toBe("#ff6600,#0099ff");
+    expect(sanitizeBackgroundId("#F60,#09F@90")).toBe("#ff6600,#0099ff@90");
+    expect(sanitizeBackgroundId("#ff9526,#fde047,#ea580c@45")).toBe("#ff9526,#fde047,#ea580c@45");
+
+    for (const rejected of [
+      "#ff6600,red",
+      "#ff6600@90",
+      "#ff6600,#000000@360",
+      "#ff6600,#000000@-5",
+      "#ff6600,#000000@abc",
+      "linear-gradient(red, blue)",
+    ]) {
       expect(sanitizeBackgroundId(rejected), rejected).toBe(DEFAULT_BACKGROUND_ID);
     }
   });

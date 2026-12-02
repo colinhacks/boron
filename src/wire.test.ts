@@ -139,6 +139,19 @@ describe("toWire / fromWire", () => {
     expect(fromWire(fromSearchParams(params, wire.content))?.backgroundId).toBe("#ff6600");
   });
 
+  it("carries solid presets and custom gradients through the wire and through a query string", () => {
+    for (const backgroundId of ["solid:orange", "#ff9526,#ea580c", "#ff9526,#fde047,#ea580c@45"]) {
+      const workspace = { ...workspaceOf([{ type: "line", children: [{ text: "x" }] }]), backgroundId };
+      const wire = toWire(workspace);
+      expect(wire.backdrop).toBe(backgroundId);
+      expect(fromWire(wire)?.backgroundId).toBe(backgroundId);
+
+      const params = new URLSearchParams(toSearchParams(wire, "uXXXX").toString());
+      expect(params.get(PARAM.backdrop)).toBe(backgroundId);
+      expect(fromWire(fromSearchParams(params, wire.content))?.backgroundId).toBe(backgroundId);
+    }
+  });
+
   it("carries an aspect through the wire and through a query string", () => {
     const pinned = { ...workspaceOf([{ type: "line", children: [{ text: "x" }] }]), frame: { ...frame, aspect: "og" } };
     const wire = toWire(pinned);

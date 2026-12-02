@@ -156,6 +156,19 @@ describe("buildOps", () => {
     expect(ops[0]).toMatchObject({ op: "fill", x: 0, y: 0, width: 596, height: 296, paint: "#ff6600" });
   });
 
+  it("carries a three-stop custom gradient with its rotated endpoints", () => {
+    const ops = buildOps(scene([span("x", 24)], {}, backgroundById("#ff9526,#fde047,#ea580c@90")));
+    const paint = ops[0]?.op === "fill" ? ops[0].paint : null;
+    expect(paint && isGradient(paint)).toBe(true);
+    if (paint && isGradient(paint)) {
+      expect(paint.stops).toEqual(["#ff9526", "#fde047", "#ea580c"]);
+      // 90° runs left-to-right across the full width at mid-height.
+      expect(Math.round(paint.x0)).toBe(0);
+      expect(Math.round(paint.x1)).toBe(596);
+      expect(Math.round(paint.y0)).toBe(Math.round(paint.y1));
+    }
+  });
+
   /**
    * JPEG has no alpha, so the theme's background goes down first to keep a
    * transparent frame from encoding as black. A fill is a flat paint like that

@@ -6,6 +6,7 @@ import {
   TRANSPARENT_ID,
   backgroundById,
   isFillId,
+  normalizeCustomGradientId,
   normalizeFillId,
 } from "./export/background.ts";
 import { DEFAULT_FRAME, MAX_TITLE_LENGTH, aspectById, type FrameSettings } from "./export/layout.ts";
@@ -89,19 +90,22 @@ export function sanitizeThemeId(input: unknown): string {
 }
 
 /**
- * `TRANSPARENT_ID` is a real choice and survives; so is a `#rrggbb` fill, which
- * is a colour rather than a name and so cannot be checked against a list — the
- * syntax is the whole check, and anything that is not it never reaches a
- * renderer. Case is folded because `#FF6600` and `#ff6600` are one choice, and
- * two spellings of it would light two swatches in the picker.
+ * `TRANSPARENT_ID` is a real choice and survives; so do `#rrggbb` flat fills
+ * and `#rrggbb,#rrggbb[,…][@angle]` custom gradients, which are values rather
+ * than names — their syntax is the whole check, and anything malformed never
+ * reaches a renderer. Case, short hex forms, and the default `@135` angle are
+ * folded to one canonical spelling so two spellings of one backdrop never light
+ * different UI states.
  *
- * Anything else unrecognized is a typo or a retired gradient, and becomes the
- * default. Passing those through would quietly hand back a transparent image.
+ * Named presets (gradient or `solid:<preset>`, including retired legacy ids)
+ * survive via `backgroundById`. Anything else unrecognized becomes the default.
  */
 export function sanitizeBackgroundId(input: unknown): string {
   if (input === TRANSPARENT_ID) return TRANSPARENT_ID;
   if (typeof input !== "string") return DEFAULT_BACKGROUND_ID;
   if (isFillId(input)) return normalizeFillId(input);
+  const gradient = normalizeCustomGradientId(input);
+  if (gradient) return gradient;
   return backgroundById(input) ? input : DEFAULT_BACKGROUND_ID;
 }
 

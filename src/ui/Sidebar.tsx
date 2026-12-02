@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   HIGHLIGHT_LANGUAGES,
   languageLabel,
@@ -9,13 +9,24 @@ import { THEMES, type Theme } from "../core/themes.ts";
 import {
   BACKGROUNDS,
   DEFAULT_BACKGROUND_ID,
+  DEFAULT_GRADIENT_ANGLE,
   TRANSPARENT_ID,
   backgroundById,
   backgroundCss,
+  companionStop,
+  formatCustomGradientId,
+  isCustomBackgroundId,
+  isCustomGradientId,
   isFillId,
+  isSolidPresetId,
+  midpointStop,
+  normalizeFillId,
+  solidPresetTarget,
+  toSolidPresetId,
   type Background,
 } from "../export/background.ts";
 import { themedBackground } from "../export/backdrop.ts";
+import { FONT_FAMILY } from "../export/fonts.ts";
 import {
   ASPECT_PRESETS,
   MAX_COLUMNS,
@@ -25,26 +36,146 @@ import {
   type FrameSettings,
 } from "../export/layout.ts";
 
+type BackdropMode = "gradient" | "solid";
+
+const QUICK_ANGLES: readonly { deg: number; label: string }[] = [
+  { deg: 45, label: "45°" },
+  { deg: 90, label: "90°" },
+  { deg: 135, label: "135°" },
+  { deg: 180, label: "180°" },
+];
+
+const SIX_DIGIT_HEX = /^#[0-9a-f]{6}$/i;
+
 /**
- * The eyedropper that marks the one swatch you *pick* rather than choose.
+ * The eyedropper that marks the custom swatch in the backdrop grid.
  *
- * Without it the swatch is just a tenth colour in a grid of nine, and a hue
- * wheel is not self-explanatory — it reads as one more backdrop that happens to
- * be rainbow-coloured. The glyph is the part that says "this one opens a picker".
- *
- * White with a dark halo, rather than a colour picked to suit the swatch: it has
- * to stay legible on the wheel *and* on whatever the reader goes on to choose,
- * which includes both `#ffff00` and `#000000`. The halo is a stroke drawn under
- * the fill (`paint-order` in the stylesheet), so it shows only outside the shape
- * and never thickens it.
+ * White with a dark halo painted beneath the fill (`paint-order: stroke`), so
+ * it stays legible over the rainbow wheel and over whatever colour or gradient
+ * the reader picks — including `#ffff00` and `#000000`.
  */
 function Dropper() {
   return (
-    <svg className="background-swatch__dropper" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      {/* Bulb and barrel, on the diagonal, then the shaft down to the tip. */}
+    <svg className="background-swatch__dropper" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
       <path d="M20.5 3.5a2.6 2.6 0 0 0-3.7 0l-2.4 2.4-1-1-2.2 2.2 6.7 6.7 2.2-2.2-1-1 2.4-2.4a2.6 2.6 0 0 0 0-3.7z" />
       <path d="M11.1 9.9 4 17l-1 4 4-1 7.1-7.1z" />
     </svg>
+  );
+}
+
+/**
+ * All drawer icons share a 16-unit viewBox rendered at 12px with a 1.7 stroke
+ * (1.275px painted weight), so every action and direction control reads as one
+ * family.
+ */
+function SwapIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 5.5h10M10.5 3l2.5 2.5L10.5 8" />
+      <path d="M13 10.5H3M5.5 8 3 10.5 5.5 13" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+      <path d="M8 3.25v9.5M3.25 8h9.5" />
+    </svg>
+  );
+}
+
+function MinusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+      <path d="M3.25 8h9.5" />
+    </svg>
+  );
+}
+
+/** Upward arrow rotated by CSS degrees so each preset points along its exact CSS gradient line. */
+function AngleArrow({ deg }: { deg: number }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ transform: `rotate(${deg}deg)` }}
+      aria-hidden="true"
+    >
+      <path d="M8 12.75V3.25M4.5 6.75 8 3.25l3.5 3.5" />
+    </svg>
+  );
+}
+
+function StopHexInput({
+  color,
+  label,
+  onChange,
+}: {
+  color: string;
+  label: string;
+  onChange: (hex: string) => void;
+}) {
+  const [draft, setDraft] = useState(color);
+
+  useEffect(() => {
+    setDraft(color);
+  }, [color]);
+
+  const commit = (raw: string, allowShort: boolean) => {
+    const trimmed = raw.trim();
+    const prefixed = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+    if (SIX_DIGIT_HEX.test(prefixed) || (allowShort && isFillId(prefixed))) {
+      const normalized = normalizeFillId(prefixed);
+      setDraft(normalized);
+      if (normalized !== color) onChange(normalized);
+      return true;
+    }
+    return false;
+  };
+
+  return (
+    <div className="stop-pill">
+      <span className="stop-pill__swatch" style={{ background: color }}>
+        <input
+          type="color"
+          className="stop-pill__picker"
+          aria-label={label}
+          value={color}
+          onChange={(event) => onChange(normalizeFillId(event.target.value))}
+        />
+      </span>
+      <input
+        type="text"
+        className="stop-pill__hex"
+        style={{ fontFamily: FONT_FAMILY }}
+        aria-label={`${label} hex`}
+        value={draft}
+        maxLength={7}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          commit(next, false);
+        }}
+        onBlur={() => {
+          if (!commit(draft, true)) setDraft(color);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            if (!commit(draft, true)) setDraft(color);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </div>
   );
 }
 
@@ -148,15 +279,85 @@ export function Sidebar({
   onHighlightChange,
 }: SidebarProps) {
   const aspect = aspectById(frame.aspect);
-  const fill = background && isFillId(background.id) ? background.id : null;
-  // What the colour input opens on: whatever is behind the block right now, so
-  // the picker starts from the current backdrop rather than from a colour
-  // nobody asked for. Transparent has nothing behind it to start from, so it
-  // borrows the default backdrop's first stop — themed, and in the family.
-  const seed =
+  const [customOpen, setCustomOpen] = useState(false);
+  // Used only when Transparent is active so toggling Gradient / Solid still
+  // flips the swatch grid preview between both styles.
+  const [preferredMode, setPreferredMode] = useState<BackdropMode>("gradient");
+  // Remembers the full custom gradient across a Gradient → Solid → Gradient
+  // toggle so switching to Solid and back does not discard the other stops.
+  const rememberedGradient = useRef<{ stops: string[]; angle: number } | null>(null);
+
+  const isCustom = background !== null && isCustomBackgroundId(background.id);
+  const isFlat = background !== null && (isFillId(background.id) || isSolidPresetId(background.id));
+  const mode: BackdropMode = background === null ? preferredMode : isFlat ? "solid" : "gradient";
+
+  const fallbackBackdrop = themedBackground(backgroundById(DEFAULT_BACKGROUND_ID), theme)!;
+  const activeStops: string[] =
+    background && background.stops.length >= 2
+      ? [...background.stops]
+      : background && background.stops.length === 1
+        ? [background.stops[0]!, companionStop(background.stops[0]!)]
+        : [...fallbackBackdrop.stops];
+  const activeAngle =
+    background && background.stops.length >= 2 ? background.angle : DEFAULT_GRADIENT_ANGLE;
+  const activeSolid =
     background?.stops[0] ??
-    themedBackground(backgroundById(DEFAULT_BACKGROUND_ID), theme)?.stops[0] ??
+    themedBackground(backgroundById(toSolidPresetId(DEFAULT_BACKGROUND_ID)), theme)?.stops[0] ??
     "#000000";
+
+  const switchMode = (next: BackdropMode) => {
+    setPreferredMode(next);
+    if (next === mode || !background) return;
+
+    if (next === "solid") {
+      if (isCustomGradientId(background.id)) {
+        rememberedGradient.current = { stops: [...background.stops], angle: background.angle };
+        onBackgroundChange(normalizeFillId(background.stops[0]!));
+      } else if (!isFillId(background.id) && !isSolidPresetId(background.id)) {
+        onBackgroundChange(toSolidPresetId(background.id));
+      }
+      return;
+    }
+
+    // Switching Solid -> Gradient
+    const presetTarget = solidPresetTarget(background.id);
+    if (presetTarget) {
+      onBackgroundChange(presetTarget);
+    } else if (isFillId(background.id)) {
+      const saved = rememberedGradient.current;
+      if (saved && saved.stops[0] === background.id) {
+        onBackgroundChange(formatCustomGradientId(saved.stops, saved.angle));
+      } else {
+        onBackgroundChange(
+          formatCustomGradientId([background.id, companionStop(background.id)], DEFAULT_GRADIENT_ANGLE),
+        );
+      }
+    }
+  };
+
+  const updateCustomGradient = (stops: readonly string[], angle: number) => {
+    const id = formatCustomGradientId(stops, angle);
+    rememberedGradient.current = { stops: stops.map(normalizeFillId), angle };
+    onBackgroundChange(id);
+  };
+
+  const toggleCustomDrawer = () => {
+    if (customOpen) {
+      setCustomOpen(false);
+      return;
+    }
+    // Opening from Transparent seeds a live custom backdrop right away so the
+    // canvas immediately reflects what the drawer shows. Opening from a preset
+    // keeps the preset intact until a stop or angle is actually changed.
+    if (background === null) {
+      if (mode === "solid") {
+        onBackgroundChange(activeSolid);
+      } else {
+        updateCustomGradient(activeStops, activeAngle);
+      }
+    }
+    setCustomOpen(true);
+  };
 
   return (
     <aside className="sidebar">
@@ -246,59 +447,169 @@ export function Sidebar({
       </section>
 
       <section className="panel">
-        <h2 className="panel__title">Backdrop</h2>
-        <div className="background-grid">
-          {BACKGROUNDS.map((candidate) => (
+        <div className="panel__header">
+          <h2 className="panel__title">Backdrop</h2>
+          <div className="backdrop-mode" role="group" aria-label="Backdrop style">
             <button
-              key={candidate.id}
               type="button"
-              title={candidate.name}
-              aria-label={candidate.name}
-              aria-pressed={background?.id === candidate.id}
-              className={`background-swatch${background?.id === candidate.id ? " background-swatch--active" : ""}`}
-              // Shown as it will actually render behind the current theme —
-              // a swatch of the authored stops would promise the wrong picture.
-              style={{ background: backgroundCss(themedBackground(candidate, theme)) }}
-              onClick={() => onBackgroundChange(candidate.id)}
-            />
-          ))}
+              className={`backdrop-mode__btn${mode === "gradient" ? " backdrop-mode__btn--active" : ""}`}
+              aria-pressed={mode === "gradient"}
+              onClick={() => switchMode("gradient")}
+            >
+              Gradient
+            </button>
+            <button
+              type="button"
+              className={`backdrop-mode__btn${mode === "solid" ? " backdrop-mode__btn--active" : ""}`}
+              aria-pressed={mode === "solid"}
+              onClick={() => switchMode("solid")}
+            >
+              Solid
+            </button>
+          </div>
+        </div>
+
+        <div className="background-grid">
+          {BACKGROUNDS.map((candidate) => {
+            const targetId = mode === "solid" ? toSolidPresetId(candidate.id) : candidate.id;
+            const preview = themedBackground(
+              mode === "solid" ? backgroundById(targetId) : candidate,
+              theme,
+            );
+            const isActive = background?.id === targetId;
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                title={candidate.name}
+                aria-label={candidate.name}
+                aria-pressed={isActive}
+                className={`background-swatch${isActive ? " background-swatch--active" : ""}`}
+                style={{ background: backgroundCss(preview) }}
+                onClick={() => {
+                  onBackgroundChange(targetId);
+                  setCustomOpen(false);
+                }}
+              />
+            );
+          })}
           <button
             type="button"
             title="Transparent"
             aria-label="Transparent"
             aria-pressed={background === null}
             className={`background-swatch background-swatch--none${background === null ? " background-swatch--active" : ""}`}
-            onClick={() => onBackgroundChange(TRANSPARENT_ID)}
+            onClick={() => {
+              onBackgroundChange(TRANSPARENT_ID);
+              setCustomOpen(false);
+            }}
           />
-          {/*
-            A flat colour, picked rather than chosen from the set. The control is
-            the platform's own colour input, hidden behind a swatch that looks
-            like the eight beside it — a colour picker is one of the few widgets
-            every OS already has a good one of, and it comes with eyedropper,
-            recent colours and keyboard support for free.
-          */}
-          <label
-            title={fill ? `Fill ${fill}` : "Fill colour"}
-            className={`background-swatch background-swatch--fill${fill ? " background-swatch--active" : ""}`}
-            // Unpicked it stays the hue wheel the stylesheet gives it, which is
-            // what says "any colour" rather than naming one.
-            style={fill ? { background: fill } : undefined}
+          <button
+            type="button"
+            title={isCustom ? `Custom ${background.id}` : mode === "solid" ? "Custom colour" : "Custom gradient"}
+            aria-label={mode === "solid" ? "Custom colour" : "Custom gradient"}
+            aria-expanded={customOpen}
+            className={`background-swatch background-swatch--custom${isCustom ? " background-swatch--active" : customOpen ? " background-swatch--open" : ""}`}
+            style={isCustom ? { background: backgroundCss(background) } : undefined}
+            onClick={toggleCustomDrawer}
           >
             <Dropper />
-            <input
-              type="color"
-              className="background-swatch__picker"
-              aria-label="Fill colour"
-              value={fill ?? seed}
-              // Clicking a swatch selects it, and this one is a swatch. The
-              // input alone would not do that: it fires nothing until the colour
-              // actually *changes*, so clicking the wheel and picking the shade
-              // it already shows would open a dialog and select nothing.
-              onClick={() => onBackgroundChange(fill ?? seed)}
-              onChange={(event) => onBackgroundChange(event.target.value)}
-            />
-          </label>
+          </button>
         </div>
+
+        {customOpen ? (
+          <div className="backdrop-custom">
+            {mode === "solid" ? (
+              <StopHexInput
+                color={activeSolid}
+                label="Backdrop colour"
+                onChange={(hex) => onBackgroundChange(hex)}
+              />
+            ) : (
+              <>
+                <div className="backdrop-custom__row">
+                  <span className="backdrop-custom__label">Stops</span>
+                  <div className="backdrop-custom__actions">
+                    <button
+                      type="button"
+                      className="backdrop-icon-btn"
+                      title="Reverse gradient"
+                      aria-label="Reverse gradient"
+                      onClick={() => updateCustomGradient([...activeStops].reverse(), activeAngle)}
+                    >
+                      <SwapIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="backdrop-icon-btn"
+                      title={activeStops.length < 3 ? "Add middle stop" : "Remove middle stop"}
+                      aria-label={activeStops.length < 3 ? "Add middle stop" : "Remove middle stop"}
+                      onClick={() => {
+                        if (activeStops.length < 3) {
+                          const mid = midpointStop(activeStops[0]!, activeStops[1]!);
+                          updateCustomGradient([activeStops[0]!, mid, activeStops[1]!], activeAngle);
+                        } else {
+                          updateCustomGradient([activeStops[0]!, activeStops.at(-1)!], activeAngle);
+                        }
+                      }}
+                    >
+                      {activeStops.length < 3 ? <PlusIcon /> : <MinusIcon />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="backdrop-stops">
+                  {activeStops.map((hex, index) => (
+                    <StopHexInput
+                      key={index}
+                      color={hex}
+                      label={`Stop ${index + 1}`}
+                      onChange={(nextHex) => {
+                        const next = [...activeStops];
+                        next[index] = nextHex;
+                        updateCustomGradient(next, activeAngle);
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <div className="backdrop-angle">
+                  <div className="backdrop-custom__row">
+                    <span className="backdrop-custom__label">Angle</span>
+                    <span className="backdrop-custom__value">{activeAngle}°</span>
+                  </div>
+                  <div className="backdrop-angle__controls">
+                    <input
+                      type="range"
+                      name="backdrop-angle"
+                      aria-label="Gradient angle"
+                      min={0}
+                      max={355}
+                      step={5}
+                      value={activeAngle}
+                      onChange={(event) => updateCustomGradient(activeStops, Number(event.target.value))}
+                    />
+                    <div className="backdrop-angle__presets">
+                      {QUICK_ANGLES.map(({ deg, label }) => (
+                        <button
+                          key={deg}
+                          type="button"
+                          className={`backdrop-icon-btn${activeAngle === deg ? " backdrop-icon-btn--active" : ""}`}
+                          title={label}
+                          aria-label={`Angle ${label}`}
+                          aria-pressed={activeAngle === deg}
+                          onClick={() => updateCustomGradient(activeStops, deg)}
+                        >
+                          <AngleArrow deg={deg} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
       </section>
 
       {/*

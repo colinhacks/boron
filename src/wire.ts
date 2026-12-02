@@ -52,11 +52,13 @@ export interface WireWorkspaceV1 {
   /** Theme id. An unknown one falls back to the default rather than failing. */
   theme?: string;
   /**
-   * Backdrop id, `"none"` for a transparent frame, or a `#rrggbb` colour for a
-   * flat fill. A colour is a *value* in a field that already held strings, so
-   * this is not a v2: every link written before it still reads exactly the same,
-   * and a build that predates it treats a fill the way it treats any id it does
-   * not know — as the default backdrop.
+   * Backdrop id (`orange`, `midnight`, `solid:orange`, …), `"none"` for a
+   * transparent frame, a `#rrggbb` colour for a flat fill, or
+   * `#rrggbb,#rrggbb[,…][@angle]` for a custom linear gradient. Every form is
+   * a *value* in a field that already held strings, so this is not a v2: every
+   * link written before it still reads exactly the same, and a build that
+   * predates a form treats it the way it treats any id it does not know — as
+   * the default backdrop.
    */
   backdrop?: string;
   /**

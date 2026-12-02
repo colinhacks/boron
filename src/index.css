@@ -682,42 +682,88 @@ kbd {
   text-overflow: ellipsis;
 }
 
+.backdrop-mode {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elev-2);
+}
+
+.backdrop-mode__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 100ms ease,
+    color 100ms ease;
+}
+
+.backdrop-mode__btn:hover {
+  color: var(--text);
+}
+
+.backdrop-mode__btn--active {
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--text);
+}
+
+/* 8 × 3 grid: vivid rainbow, deep rainbow, and theme-tinted neutrals + Transparent + Custom. */
 .background-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .background-swatch {
   aspect-ratio: 1;
   border: none;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
   cursor: pointer;
   padding: 0;
+  position: relative;
+  transition: transform 80ms ease;
+}
+
+.background-swatch:hover {
+  transform: translateY(-1px);
 }
 
 .background-swatch--none {
   background:
-    linear-gradient(45deg, rgba(255, 255, 255, 0.09) 25%, transparent 25%),
-    linear-gradient(-45deg, rgba(255, 255, 255, 0.09) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.09) 75%),
-    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.09) 75%);
-  background-size: 10px 10px;
+    linear-gradient(45deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.1) 75%);
+  background-size: 8px 8px;
   background-position:
     0 0,
-    0 5px,
-    5px -5px,
-    -5px 0;
+    0 4px,
+    4px -4px,
+    -4px 0;
 }
 
 /*
- * The whole wheel, because this swatch is the "any colour" option rather than
- * one colour. Once a fill is picked the inline style paints over it, so the
- * wheel only ever means "nothing chosen yet".
+ * The hue wheel marks the one swatch that opens the custom editor. Once a
+ * custom solid or gradient is active, the inline style paints over it so the
+ * swatch previews what is actually behind the block.
  */
-.background-swatch--fill {
-  position: relative;
+.background-swatch--custom {
+  display: grid;
+  place-items: center;
   overflow: hidden;
   background: conic-gradient(
     from 90deg,
@@ -732,52 +778,181 @@ kbd {
 }
 
 /*
- * Legible on the hue wheel and on any colour the reader goes on to pick, which
- * is why the halo is a stroke rather than a shadow: `paint-order: stroke` draws
- * it under the fill, so it reads as an outline outside the glyph instead of
- * thickening it. White on a dark outline survives `#ffff00` and `#000000` alike.
- *
- * `pointer-events: none` so the click falls through to the input beneath — the
- * whole swatch is the control, and the glyph is only its face.
+ * Legible on the hue wheel and on any colour or gradient the reader picks:
+ * `paint-order: stroke` draws the dark halo beneath the white fill so it
+ * survives `#ffff00` and `#000000` alike without thickening the glyph.
  */
 .background-swatch__dropper {
-  position: absolute;
-  inset: 0;
-  margin: auto;
+  display: block;
   fill: #fff;
-  stroke: rgba(0, 0, 0, 0.5);
+  stroke: rgba(0, 0, 0, 0.52);
   stroke-width: 2.6;
   stroke-linejoin: round;
   paint-order: stroke;
   pointer-events: none;
 }
 
-/*
- * The platform's colour input, sized to the swatch and made invisible: it is the
- * control, and the swatch above is its face. `opacity` rather than
- * `display: none` — a hidden input is not clickable, and a click is the whole
- * gesture.
- */
-.background-swatch__picker {
+.background-swatch--active {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+/* Drawer open while still seeded from a preset: show ownership without drawing a second selection ring. */
+.background-swatch--open {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.72);
+}
+
+.backdrop-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.backdrop-custom__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.backdrop-custom__label {
+  color: var(--text-faint);
+  font-size: 10.5px;
+  line-height: 16px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.backdrop-custom__value {
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.backdrop-custom__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.backdrop-stops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.stop-pill {
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-elev-2);
+}
+
+.stop-pill:focus-within {
+  border-color: var(--accent);
+}
+
+.stop-pill__swatch {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.stop-pill__picker {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: -4px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   opacity: 0;
   cursor: pointer;
 }
 
-.background-swatch--active {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
+.stop-pill__hex {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 17px;
+  /* Measured via ink-align: BoronMono at 10.5px sat +0.63px low inside the 28px pill. */
+  padding: 0 0 1px;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--text);
 }
 
-/* The label carries no focus of its own, so the input inside it lends its. */
-.background-swatch--fill:has(.background-swatch__picker:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.backdrop-angle {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.backdrop-angle__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.backdrop-angle__controls input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.backdrop-angle__presets {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.backdrop-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition:
+    border-color 100ms ease,
+    color 100ms ease;
+}
+
+.backdrop-icon-btn svg {
+  display: block;
+}
+
+.backdrop-icon-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.backdrop-icon-btn--active {
+  border-color: var(--text);
+  color: var(--text);
 }
 
 .field {
