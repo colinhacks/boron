@@ -15,10 +15,17 @@ npx boron-cli --help
 
 ## Usage
 
-Pipe ANSI terminal output from any command into `boron`:
+Pipe ANSI terminal output from any command into `boron` (writes to a temp file in `/tmp` by default, or pass `-o`):
 
 ```bash
+git diff --color=always --stat | boron
 FORCE_COLOR=1 pnpm test | boron -o test.png --title "pnpm test"
+```
+
+Tweak a screenshot in the [boron.sh](https://boron.sh) web editor, then paste its URL straight back into `boron` to render it to disk (with optional overrides like `-f svg`):
+
+```bash
+boron "https://boron.sh/?v=1&content=z...&theme=dracula&backdrop=pink:pastel" -o final.png
 ```
 
 Run a command directly after `--` to capture colors through a PTY and prepend the `$ <cmd>` prompt line:

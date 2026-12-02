@@ -108,9 +108,19 @@ describe("boron-cli end-to-end against live HTTP API", () => {
       expect(bytes[0]).toBe(0x89);
       expect(bytes[1]).toBe(0x50);
       expect(bytes.length).toBeGreaterThan(2000);
-      const [printedPath, printedLink] = io.stdoutText.trim().split("\n");
-      expect(printedPath).toBe(outPath);
-      expect(printedLink).toContain(`${baseUrl}/?v=1&content=`);
+      const [savedLine, editLine] = io.stdoutText.trim().split("\n");
+      expect(savedLine).toContain(`Saved ${outPath}`);
+      expect(editLine).toContain(`Edit  ${baseUrl}/?v=1&content=`);
+      const shareLink = editLine!.replace(/^Edit\s+/, "");
+
+      // Round-trip: pass the share link straight back into the CLI with a new format.
+      const svgPath = join(dir, "from-url.svg");
+      const io2 = makeIo();
+      const code2 = await runCli([shareLink, "-o", svgPath], io2);
+      expect(code2).toBe(0);
+      const svg = readFileSync(svgPath, "utf8");
+      expect(svg.startsWith("<svg ")).toBe(true);
+      expect(svg).toContain("all green");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

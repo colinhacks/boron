@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 const PKG = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 export const CLI_VERSION = PKG.version;
@@ -59,8 +60,9 @@ export function formatHelp() {
   return `boron ${CLI_VERSION} — terminal screenshots from ANSI output or source code (${DEFAULT_BASE_URL})
 
 Usage
-  <cmd> | boron [options] [-o out.png]        Render piped ANSI or text
+  <cmd> | boron [options] [-o out.png]        Render piped ANSI or text (defaults to /tmp/boron-*.png)
   boron [options] <file> [-o out.png]         Render a file (auto-highlights by extension)
+  boron [options] <boron.sh-url> [-o out.png] Render an existing boron.sh share link directly
   boron [options] -- <command...>             Run a command with colors and screenshot it
   boron [options] -x "<command>"              Run a shell command and screenshot it
   boron docs [--json]                         Read live HTTP API & query parameter docs
@@ -68,6 +70,7 @@ Usage
 
 Output
   -o, --output <path>       Write image to file (.png, .svg, .jpg, .webp) or "-" for stdout
+                            (defaults to a temp file in /tmp when stdout is a terminal)
   -f, --format <fmt>        Image format: png (default), svg, jpeg/jpg, webp
   -c, --copy                Copy rendered image to the clipboard
       --link                Print a boron.sh share URL (reopens the picture in the editor)
@@ -103,7 +106,9 @@ General
   -v, --version             Show version
 
 Examples
+  git diff --color=always --stat | boron
   FORCE_COLOR=1 pnpm test | boron -o test.png --title "pnpm test"
+  boron "https://boron.sh/?v=1&content=z..." -o tweaked.png
   boron src/index.ts -o code.svg --theme tokyo-night
   boron --theme dracula -o log.png -- git log --oneline -8
   boron --open < output.ansi
@@ -131,6 +136,87 @@ export function autoColumns(content) {
 
 export function encodeContentSync(text) {
   return `z${deflateRawSync(Buffer.from(text, "utf8")).toString("base64url")}`;
+}
+
+export function decodeContentSync(encoded) {
+  if (typeof encoded !== "string" || encoded.length < 2) return null;
+  const tag = encoded[0];
+  const payload = encoded.slice(1);
+  try {
+    if (tag === "z") return inflateRawSync(Buffer.from(payload, "base64url")).toString("utf8");
+    if (tag === "u") return Buffer.from(payload, "base64url").toString("utf8");
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Parse a `boron.sh` share URL (`https://boron.sh/?v=1&content=...` or `#...`)
+ * or render URL (`https://boron.sh/api/render.png?...`) passed straight to the CLI.
+ */
+export function parseBoronUrl(raw) {
+  if (!/^https?:\/\//i.test(raw)) return null;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  let sourceParams = url.searchParams;
+  if (!sourceParams.has("content") && !sourceParams.has("text") && url.hash.length > 1) {
+    const hashParams = new URLSearchParams(url.hash.slice(1));
+    if (hashParams.has("content") || hashParams.has("text")) {
+      sourceParams = hashParams;
+    }
+  }
+  if (!sourceParams.has("content") && !sourceParams.has("text")) {
+    return { valid: false, url };
+  }
+
+  const baseParams = new URLSearchParams();
+  for (const [key, value] of sourceParams.entries()) {
+    if (key === "v" || key === "content" || key === "text" || key === "format" || key === "scale") continue;
+    baseParams.set(key, value);
+  }
+
+  let urlFormat = sourceParams.get("format") ?? undefined;
+  if (!urlFormat) {
+    const extMatch = url.pathname.match(/\/api\/render\.(png|svg|jpg|jpeg|webp)$/i);
+    if (extMatch) urlFormat = extMatch[1].toLowerCase();
+  }
+
+  return {
+    valid: true,
+    origin: normalizeOrigin(url.origin),
+    encodedContent: sourceParams.get("content"),
+    rawText: sourceParams.get("text"),
+    format: urlFormat,
+    scale: sourceParams.get("scale") ?? undefined,
+    baseParams,
+  };
+}
+
+function defaultOutputPath(format) {
+  const dir = process.platform !== "win32" && existsSync("/tmp") ? "/tmp" : tmpdir();
+  const id = randomBytes(3).toString("hex");
+  return join(dir, `boron-${id}.${EXT_BY_FORMAT[format]}`);
+}
+
+function startSpinner(stderr, label) {
+  const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+  let index = 0;
+  const draw = () => {
+    stderr.write(`\r${frames[index % frames.length]} ${label}`);
+    index += 1;
+  };
+  draw();
+  const timer = setInterval(draw, 80);
+  timer.unref?.();
+  return () => {
+    clearInterval(timer);
+    stderr.write("\r\x1b[K");
+  };
 }
 
 function normalizeFormat(raw) {
@@ -207,8 +293,8 @@ function preprocessArgv(argv) {
   return { argv: out, titleBar, prompt, pty };
 }
 
-function buildStyleParams(values, titleBar, resolvedColumns, language) {
-  const params = new URLSearchParams();
+function buildStyleParams(values, titleBar, resolvedColumns, language, baseParams) {
+  const params = new URLSearchParams(baseParams);
   if (values.theme !== undefined) params.set("theme", values.theme);
   if (values.backdrop !== undefined) params.set("backdrop", values.backdrop);
   if (values.padding !== undefined) params.set("padding", values.padding);
@@ -229,10 +315,10 @@ function buildStyleParams(values, titleBar, resolvedColumns, language) {
   return params;
 }
 
-export function buildLocalShareUrl(origin, content, styleParams) {
+export function buildLocalShareUrl(origin, content, styleParams, preEncodedContent) {
   const params = new URLSearchParams();
   params.set("v", "1");
-  params.set("content", encodeContentSync(content));
+  params.set("content", preEncodedContent ?? encodeContentSync(content));
   for (const [key, value] of styleParams.entries()) {
     // Share links carry `syntax` metadata, not active `language` re-highlighting;
     // keep everything else 1:1 with wire.ts.
@@ -243,10 +329,10 @@ export function buildLocalShareUrl(origin, content, styleParams) {
   return query.length <= MAX_QUERY_URL_LENGTH ? query : `${origin}/#${params}`;
 }
 
-export function buildRenderGetUrl(origin, content, styleParams, format, scale) {
+export function buildRenderGetUrl(origin, content, styleParams, format, scale, preEncodedContent) {
   const params = new URLSearchParams();
   params.set("v", "1");
-  params.set("content", encodeContentSync(content));
+  params.set("content", preEncodedContent ?? encodeContentSync(content));
   for (const [key, value] of styleParams.entries()) {
     params.set(key, value);
   }
@@ -450,6 +536,7 @@ export async function runCli(rawArgv, io = {}) {
   const env = io.env ?? process.env;
   const isStdinTty = io.isStdinTty ?? Boolean(stdin.isTTY);
   const isStdoutTty = io.isStdoutTty ?? Boolean(stdout.isTTY);
+  const isStderrTty = io.isStderrTty ?? Boolean(stderr.isTTY);
   const readStdin =
     io.readStdin ??
     (async () => {
@@ -530,8 +617,10 @@ export async function runCli(rawArgv, io = {}) {
     return handleInfoCommand(firstPositional, origin, values.json, fetchImpl, stdout, stderr);
   }
 
-  // Determine input content.
+  // Determine input content (command, Boron URL, local file, or piped stdin).
   let content = "";
+  let preEncodedContent;
+  let urlInput = null;
   let inferredLanguage;
 
   if (values.exec || (execArgv && execArgv.length > 0)) {
@@ -551,6 +640,23 @@ export async function runCli(rawArgv, io = {}) {
       stderr.write(`boron: ${error.message}\n`);
       return 1;
     }
+  } else if (firstPositional && !isRegularFile && /^https?:\/\//i.test(firstPositional)) {
+    const parsedUrl = parseBoronUrl(firstPositional);
+    if (!parsedUrl || !parsedUrl.valid) {
+      stderr.write(`boron: "${firstPositional}" is not a boron.sh share link (missing content or text parameter)\n`);
+      return 1;
+    }
+    urlInput = parsedUrl;
+    if (!values.base && !env.BORON_URL) {
+      origin = parsedUrl.origin;
+    }
+    if (parsedUrl.encodedContent !== null) {
+      preEncodedContent = parsedUrl.encodedContent;
+      const decoded = decodeContentSync(parsedUrl.encodedContent);
+      if (decoded !== null) content = decoded;
+    } else if (parsedUrl.rawText !== null) {
+      content = parsedUrl.rawText.replace(/[\r\n]+$/, "");
+    }
   } else if (firstPositional) {
     try {
       content = readFileSync(firstPositional, "utf8").replace(/[\r\n]+$/, "");
@@ -569,32 +675,37 @@ export async function runCli(rawArgv, io = {}) {
     return 0;
   }
 
-  if (content === "") {
+  if (content === "" && !preEncodedContent) {
     stderr.write("boron: input is empty\n");
     return 1;
   }
 
   let format;
   try {
-    format = inferFormat(values.format, values.output);
+    format = inferFormat(values.format ?? urlInput?.format, values.output);
   } catch (error) {
     stderr.write(`boron: ${error.message}\n`);
     return 1;
   }
 
-  const columnsRaw = values.columns ?? "auto";
-  const resolvedColumns = columnsRaw.toLowerCase() === "auto" ? autoColumns(content) : columnsRaw;
+  const effectiveScale = values.scale ?? urlInput?.scale;
+  let resolvedColumns;
+  if (values.columns !== undefined) {
+    resolvedColumns = values.columns.toLowerCase() === "auto" ? autoColumns(content) : values.columns;
+  } else if (!urlInput) {
+    resolvedColumns = autoColumns(content);
+  }
   const language = values.language ?? inferredLanguage;
   let styleParams;
   try {
-    styleParams = buildStyleParams(values, titleBar, resolvedColumns, language);
+    styleParams = buildStyleParams(values, titleBar, resolvedColumns, language, urlInput?.baseParams);
   } catch (error) {
     stderr.write(`boron: ${error.message}\n`);
     return 1;
   }
 
-  const localShareUrl = buildLocalShareUrl(origin, content, styleParams);
-  const renderGetUrl = buildRenderGetUrl(origin, content, styleParams, format, values.scale);
+  const localShareUrl = buildLocalShareUrl(origin, content, styleParams, preEncodedContent);
+  const renderGetUrl = buildRenderGetUrl(origin, content, styleParams, format, effectiveScale, preEncodedContent);
 
   const linkOnlyMode = (values.link || values.url || values.open) && !values.output && !values.copy;
   if (linkOnlyMode) {
@@ -643,15 +754,21 @@ export async function runCli(rawArgv, io = {}) {
     return 0;
   }
 
+  const writeToStdout = values.output === "-" || (!values.output && !values.copy && !isStdoutTty);
+
   // Decide whether to render via CDN-cached GET or unlimited-length POST.
   let response;
+  const stopSpinner =
+    isStderrTty && !values.quiet && !writeToStdout
+      ? startSpinner(stderr, `Rendering via ${new URL(origin).host}...`)
+      : null;
   try {
     if (renderGetUrl.length <= MAX_QUERY_URL_LENGTH) {
       response = await fetchImpl(renderGetUrl, { method: "GET" });
     } else {
       const postParams = new URLSearchParams(styleParams);
       if (format !== "png") postParams.set("format", format);
-      if (values.scale !== undefined) postParams.set("scale", values.scale);
+      if (effectiveScale !== undefined) postParams.set("scale", effectiveScale);
       response = await fetchImpl(`${origin}/api/render?${postParams}`, {
         method: "POST",
         headers: { "Content-Type": "text/plain; charset=utf-8" },
@@ -659,8 +776,11 @@ export async function runCli(rawArgv, io = {}) {
       });
     }
   } catch (error) {
+    stopSpinner?.();
     stderr.write(`boron: failed to reach ${origin}/api/render: ${error.message}\n`);
     return 1;
+  } finally {
+    stopSpinner?.();
   }
 
   if (!response.ok) {
@@ -683,16 +803,17 @@ export async function runCli(rawArgv, io = {}) {
   const bytes = new Uint8Array(await response.arrayBuffer());
   const shareLink = response.headers.get("x-boron-link") ?? localShareUrl;
 
-  const writeToStdout = values.output === "-" || (!values.output && !values.copy && !isStdoutTty);
-
   if (writeToStdout) {
     stdout.write(Buffer.from(bytes));
   } else if (values.output || !values.copy) {
-    const outPath = values.output ?? `boron.${EXT_BY_FORMAT[format]}`;
+    const outPath = values.output ?? defaultOutputPath(format);
     writeFileSync(outPath, bytes);
     if (!values.quiet) {
-      stdout.write(`${outPath}\n`);
-      stdout.write(`${shareLink}\n`);
+      const width = response.headers.get("x-boron-width");
+      const height = response.headers.get("x-boron-height");
+      const dims = width && height ? ` (${width}×${height})` : "";
+      stdout.write(`Saved ${outPath}${dims}\n`);
+      stdout.write(`Edit  ${shareLink}\n`);
     }
   }
 

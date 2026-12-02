@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { autoColumns, buildLocalShareUrl, buildRenderGetUrl, encodeContentSync, runCli } from "../src/cli.mjs";
+import { autoColumns, buildLocalShareUrl, buildRenderGetUrl, decodeContentSync, encodeContentSync, parseBoronUrl, runCli } from "../src/cli.mjs";
 
 function captureIo(overrides = {}) {
   const outChunks = [];
@@ -165,4 +165,67 @@ test("forwards repeatable -p/--param key=value pairs verbatim to the HTTP API", 
   const badIo = captureIo({ fetch, isStdinTty: false, readStdin: async () => "hello" });
   assert.equal(await runCli(["-o", "-", "-p", "missing-equals"], badIo), 1);
   assert.match(badIo.stderrText, /Invalid --param/);
+});
+
+test("writes to a temp file by default and prints Saved/Edit lines", async () => {
+  const fetch = async () =>
+    new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "X-Boron-Width": "1728",
+        "X-Boron-Height": "520",
+        "X-Boron-Link": "https://boron.sh/?v=1&content=zabc",
+      },
+    });
+
+  const io = captureIo({ fetch, isStdinTty: false, readStdin: async () => "$ echo hi\nhi" });
+  const code = await runCli([], io);
+  assert.equal(code, 0);
+  const [savedLine, editLine] = io.stdoutText.trim().split("\n");
+  const match = savedLine.match(/^Saved (.+\.png) \(1728×520\)$/);
+  assert.ok(match, `unexpected saved line: ${savedLine}`);
+  assert.equal(editLine, "Edit  https://boron.sh/?v=1&content=zabc");
+  try {
+    assert.deepEqual([...readFileSync(match[1])], [0x89, 0x50, 0x4e, 0x47]);
+  } finally {
+    rmSync(match[1], { force: true });
+  }
+});
+
+test("accepts a boron.sh share URL directly and allows CLI flag overrides", async () => {
+  const encoded = encodeContentSync("$ ls\nREADME.md");
+  assert.equal(decodeContentSync(encoded), "$ ls\nREADME.md");
+
+  const shareUrl = `https://boron.sh/?v=1&content=${encoded}&theme=dracula&backdrop=pink%3Apastel&columns=90`;
+  const parsed = parseBoronUrl(shareUrl);
+  assert.equal(parsed?.valid, true);
+  assert.equal(parsed?.baseParams.get("theme"), "dracula");
+  assert.equal(parsed?.baseParams.get("backdrop"), "pink:pastel");
+
+  let requestedUrl = "";
+  const fetch = async (url) => {
+    requestedUrl = String(url);
+    return new Response("<svg></svg>", {
+      status: 200,
+      headers: { "Content-Type": "image/svg+xml" },
+    });
+  };
+
+  const io = captureIo({ fetch });
+  const code = await runCli([shareUrl, "-f", "svg", "-o", "-", "--theme", "nord"], io);
+  assert.equal(code, 0);
+  const req = new URL(requestedUrl);
+  assert.equal(req.pathname, "/api/render");
+  assert.equal(req.searchParams.get("content"), encoded);
+  assert.equal(req.searchParams.get("backdrop"), "pink:pastel");
+  assert.equal(req.searchParams.get("columns"), "90");
+  assert.equal(req.searchParams.get("theme"), "nord");
+  assert.equal(req.searchParams.get("format"), "svg");
+  assert.equal(io.stdoutText, "<svg></svg>");
+
+  // Non-boron URL produces a clear error instead of trying to open a file.
+  const badIo = captureIo({ fetch });
+  assert.equal(await runCli(["https://example.com/not-a-share-link"], badIo), 1);
+  assert.match(badIo.stderrText, /not a boron\.sh share link/);
 });

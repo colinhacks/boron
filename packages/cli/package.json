@@ -1,6 +1,6 @@
 {
   "name": "boron-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CLI for boron.sh — gorgeous, editable terminal screenshots from ANSI output or source code.",
   "license": "MIT",
   "type": "module",
