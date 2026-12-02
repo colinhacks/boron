@@ -65,7 +65,7 @@ import {
  * new defaults through. It discards what was saved under the previous key, which
  * is the intent.
  */
-const STORAGE_KEY = "boron.workspace.v3";
+const STORAGE_KEY = "boron.workspace.v4";
 
 /**
  * What was saved last time, field by field. Anything missing or malformed is

@@ -97,7 +97,7 @@ Use the defaults unless the user asks for specific styling, and report which set
 | `format` | `-f, --format` | `png`, `svg`, `jpeg` (`jpg`), `webp` | `png` (or inferred from `-o`) |
 | `scale` | `--scale` | `0.5`–`3` (raster formats) | `2` |
 | `theme` | `-t, --theme` | `boron`, `vscode`, `dracula`, `tokyo-night`, `catppuccin-mocha`, `nord`, `one-dark`, `solarized-dark` | `boron` |
-| `backdrop` | `-b, --backdrop` | named backdrop (check `/api/docs`), `solid:<id>`, `none`, `#rrggbb`, or `#rrggbb,#rrggbb[@angle]` | `midnight` |
+| `backdrop` | `-b, --backdrop` | rainbow hue (`red`–`pink`, optional `:pastel`/`:vivid`/`:deep` and `:0`–`:180` hue spread), neutral (`snow`–`ink`), `solid:<id>`, `none`, `#rrggbb`, or `#rrggbb,#rrggbb[@angle]` | `purple` |
 | `language` | `-l, --language` | `ansi`, `auto`, `typescript`, `javascript`, `python`, `rust`, `go`, `json`, `bash`, `yaml`, `sql` | `ansi` (CLI infers from file extension) |
 | `columns` | `-w, --columns` | `auto` or `1`–`400` | `80` on HTTP (`auto` in CLI) |
 | `title` | `--title` | text, up to 200 characters | empty |

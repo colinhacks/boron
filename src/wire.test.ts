@@ -139,8 +139,16 @@ describe("toWire / fromWire", () => {
     expect(fromWire(fromSearchParams(params, wire.content))?.backgroundId).toBe("#ff6600");
   });
 
-  it("carries solid presets and custom gradients through the wire and through a query string", () => {
-    for (const backgroundId of ["solid:orange", "#ff9526,#ea580c", "#ff9526,#fde047,#ea580c@45"]) {
+  it("carries tone/spread presets, solid presets, and custom gradients through the wire and through a query string", () => {
+    for (const backgroundId of [
+      "orange:pastel",
+      "blue:deep:45",
+      "orange:120",
+      "solid:orange",
+      "solid:orange:pastel",
+      "#ff9526,#ea580c",
+      "#ff9526,#fde047,#ea580c@45",
+    ]) {
       const workspace = { ...workspaceOf([{ type: "line", children: [{ text: "x" }] }]), backgroundId };
       const wire = toWire(workspace);
       expect(wire.backdrop).toBe(backgroundId);
@@ -339,7 +347,7 @@ const CORPUS: readonly { name: string; payload: string; expect: Partial<Workspac
       // this is the one case where moving a default legitimately repaints old
       // links. Naming the value means somebody has to say so out loud.
       themeId: "boron",
-      backgroundId: "midnight",
+      backgroundId: "purple",
     },
   },
   {

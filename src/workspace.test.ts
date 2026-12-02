@@ -71,10 +71,18 @@ describe("sanitizing", () => {
     }
   });
 
-  it("keeps solid presets and custom gradients in canonical spelling, and rejects malformed ones", () => {
+  it("keeps solid presets, tone/spread modifiers, and custom gradients in canonical spelling, and rejects malformed ones", () => {
     expect(sanitizeBackgroundId("orange")).toBe("orange");
+    expect(sanitizeBackgroundId("orange:vivid:90")).toBe("orange");
+    expect(sanitizeBackgroundId("orange:pastel")).toBe("orange:pastel");
+    expect(sanitizeBackgroundId("orange:deep:45")).toBe("orange:deep:45");
+    expect(sanitizeBackgroundId("orange:vivid:45")).toBe("orange:45");
     expect(sanitizeBackgroundId("solid:orange")).toBe("solid:orange");
+    expect(sanitizeBackgroundId("solid:orange:vivid")).toBe("solid:orange");
+    expect(sanitizeBackgroundId("solid:orange:pastel")).toBe("solid:orange:pastel");
     expect(sanitizeBackgroundId("solid:mint")).toBe("solid:mint");
+    expect(sanitizeBackgroundId("midnight")).toBe("midnight");
+    expect(sanitizeBackgroundId("crimson")).toBe("crimson");
     expect(sanitizeBackgroundId("solid:nope")).toBe(DEFAULT_BACKGROUND_ID);
 
     expect(sanitizeBackgroundId("#ff9526,#ea580c")).toBe("#ff9526,#ea580c");
@@ -83,6 +91,10 @@ describe("sanitizing", () => {
     expect(sanitizeBackgroundId("#ff9526,#fde047,#ea580c@45")).toBe("#ff9526,#fde047,#ea580c@45");
 
     for (const rejected of [
+      "orange:181",
+      "orange:neon",
+      "snow:pastel",
+      "solid:orange:90",
       "#ff6600,red",
       "#ff6600@90",
       "#ff6600,#000000@360",

@@ -15,7 +15,19 @@ export interface Background {
 /** `null` means a transparent frame — the PNG keeps its alpha channel. */
 export const TRANSPARENT_ID = "none";
 
-export const DEFAULT_BACKGROUND_ID = "midnight";
+export const BACKDROP_TONES = ["pastel", "vivid", "deep"] as const;
+export type BackdropTone = (typeof BACKDROP_TONES)[number];
+
+/** Default tone sits in the middle of `Pastel | Vivid | Deep`. */
+export const DEFAULT_TONE: BackdropTone = "vivid";
+
+/** Hue spread slider bounds, in OKLCH degrees; 90° sits dead-centre. */
+export const MIN_HUE_SPREAD = 0;
+export const MAX_HUE_SPREAD = 180;
+export const DEFAULT_HUE_SPREAD = 90;
+
+/** Fresh visits start on Vivid 90° Purple (cobalt → Boron violet → rose). */
+export const DEFAULT_BACKGROUND_ID = "purple";
 
 /** Default diagonal angle for presets and custom gradients that omit `@angle`. */
 export const DEFAULT_GRADIENT_ANGLE = 135;
@@ -23,16 +35,8 @@ export const DEFAULT_GRADIENT_ANGLE = 135;
 /** Prefix naming the flat solid form of any built-in backdrop preset. */
 export const SOLID_PREFIX = "solid:";
 
-/**
- * Authored hue travel for each rainbow preset, centred on its hue and split
- * evenly across the two stops. Wide sweeps (the old 55°) dragged one swatch
- * across two different named colours (red into brown, beige into lime, green
- * into teal); 18° keeps depth and warmth inside a single hue family.
- */
-export const PRESET_SWEEP = 18;
-
-export interface ChromaticBackdropSpec {
-  readonly kind: "chromatic";
+export interface RainbowHueSpec {
+  readonly kind: "rainbow";
   readonly id: string;
   readonly name: string;
   /** Canonical hue at the centre of the swatch, in OKLCH degrees. */
@@ -41,19 +45,11 @@ export interface ChromaticBackdropSpec {
   readonly hueMin: number;
   readonly hueMax: number;
   /**
-   * Which way the gradient shifts from light stop to dark stop:
+   * Which way the gradient travels from top-left to bottom-right:
    * -1 on the warm half (highlights lean warmer toward yellow, shadows deeper),
    * +1 on the cool half (highlights lean toward yellow/cyan, shadows deeper).
    */
   readonly sweepDir: -1 | 1;
-  /** Natural OKLCH lightness of the lighter and darker stops. */
-  readonly l0: number;
-  readonly l1: number;
-  /** Baseline OKLCH chroma before theme harmonization. */
-  readonly chroma: number;
-  /** Per-hue luminance bounds so yellow never browns and orange never muddies. */
-  readonly minL: number;
-  readonly maxL: number;
 }
 
 export interface NeutralBackdropSpec {
@@ -66,38 +62,28 @@ export interface NeutralBackdropSpec {
   readonly tint: number;
 }
 
-export type BackdropSpec = ChromaticBackdropSpec | NeutralBackdropSpec;
+export type BackdropSpec = RainbowHueSpec | NeutralBackdropSpec;
 
 /**
- * Two-row spectrum (8 vivid + 8 deep) followed by 6 light-to-dark neutrals.
+ * Single-row 8-hue rainbow followed by 6 light-to-dark neutrals.
  *
- * The sidebar renders these in an 8 × 3 grid beside Transparent and Custom
- * (24 swatches total). Every chromatic column sits inside a strict,
- * non-overlapping OKLCH hue fence at its hue's natural peak luminance — so
- * yellow stays luminous yellow, orange stays glowing orange, and green stays
- * true green — while `themedBackground` in `backdrop.ts` harmonizes each preset
- * to the active theme's saturation, lightness, nearby accents, and undertone.
+ * The sidebar renders these in an 8 × 2 grid beside Transparent and Custom
+ * (16 swatches total), paired with `Pastel | Vivid | Deep` tone toggles and a
+ * live `0°–180°` Hue spread slider that reshapes all eight rainbow swatches in
+ * place.
  */
-export const BACKDROP_SPECS: readonly BackdropSpec[] = [
-  // Row 1 — Vivid rainbow
-  { kind: "chromatic", id: "red", name: "Red", hue: 26, hueMin: 20, hueMax: 34, sweepDir: -1, l0: 0.67, l1: 0.52, chroma: 0.195, minL: 0.47, maxL: 0.78 },
-  { kind: "chromatic", id: "orange", name: "Orange", hue: 50, hueMin: 42, hueMax: 60, sweepDir: -1, l0: 0.77, l1: 0.64, chroma: 0.18, minL: 0.59, maxL: 0.85 },
-  { kind: "chromatic", id: "yellow", name: "Yellow", hue: 95, hueMin: 84, hueMax: 106, sweepDir: -1, l0: 0.9, l1: 0.78, chroma: 0.168, minL: 0.74, maxL: 0.94 },
-  { kind: "chromatic", id: "green", name: "Green", hue: 145, hueMin: 132, hueMax: 156, sweepDir: 1, l0: 0.79, l1: 0.61, chroma: 0.172, minL: 0.55, maxL: 0.87 },
-  { kind: "chromatic", id: "cyan", name: "Cyan", hue: 204, hueMin: 190, hueMax: 218, sweepDir: 1, l0: 0.8, l1: 0.61, chroma: 0.132, minL: 0.55, maxL: 0.88 },
-  { kind: "chromatic", id: "blue", name: "Blue", hue: 254, hueMin: 242, hueMax: 266, sweepDir: 1, l0: 0.66, l1: 0.49, chroma: 0.188, minL: 0.44, maxL: 0.79 },
-  { kind: "chromatic", id: "purple", name: "Purple", hue: 297, hueMin: 286, hueMax: 312, sweepDir: 1, l0: 0.65, l1: 0.48, chroma: 0.2, minL: 0.43, maxL: 0.79 },
-  { kind: "chromatic", id: "pink", name: "Pink", hue: 344, hueMin: 332, hueMax: 352, sweepDir: 1, l0: 0.72, l1: 0.57, chroma: 0.192, minL: 0.51, maxL: 0.84 },
-  // Row 2 — Deep rainbow
-  { kind: "chromatic", id: "crimson", name: "Crimson", hue: 24, hueMin: 18, hueMax: 33, sweepDir: -1, l0: 0.48, l1: 0.33, chroma: 0.155, minL: 0.27, maxL: 0.56 },
-  { kind: "chromatic", id: "rust", name: "Rust", hue: 46, hueMin: 38, hueMax: 56, sweepDir: -1, l0: 0.57, l1: 0.42, chroma: 0.148, minL: 0.36, maxL: 0.65 },
-  { kind: "chromatic", id: "amber", name: "Amber", hue: 84, hueMin: 76, hueMax: 96, sweepDir: -1, l0: 0.67, l1: 0.52, chroma: 0.142, minL: 0.46, maxL: 0.75 },
-  { kind: "chromatic", id: "forest", name: "Forest", hue: 147, hueMin: 134, hueMax: 158, sweepDir: 1, l0: 0.54, l1: 0.37, chroma: 0.135, minL: 0.3, maxL: 0.62 },
-  { kind: "chromatic", id: "teal", name: "Teal", hue: 204, hueMin: 190, hueMax: 218, sweepDir: 1, l0: 0.54, l1: 0.37, chroma: 0.118, minL: 0.3, maxL: 0.62 },
-  { kind: "chromatic", id: "navy", name: "Navy", hue: 256, hueMin: 244, hueMax: 268, sweepDir: 1, l0: 0.46, l1: 0.3, chroma: 0.148, minL: 0.24, maxL: 0.55 },
-  { kind: "chromatic", id: "midnight", name: "Midnight", hue: 294, hueMin: 282, hueMax: 310, sweepDir: 1, l0: 0.46, l1: 0.29, chroma: 0.162, minL: 0.23, maxL: 0.55 },
-  { kind: "chromatic", id: "plum", name: "Plum", hue: 344, hueMin: 332, hueMax: 353, sweepDir: 1, l0: 0.49, l1: 0.33, chroma: 0.155, minL: 0.27, maxL: 0.57 },
-  // Row 3 — Light-to-dark neutrals
+export const RAINBOW_SPECS: readonly RainbowHueSpec[] = [
+  { kind: "rainbow", id: "red", name: "Red", hue: 26, hueMin: 20, hueMax: 34, sweepDir: -1 },
+  { kind: "rainbow", id: "orange", name: "Orange", hue: 50, hueMin: 42, hueMax: 60, sweepDir: -1 },
+  { kind: "rainbow", id: "yellow", name: "Yellow", hue: 95, hueMin: 84, hueMax: 106, sweepDir: -1 },
+  { kind: "rainbow", id: "green", name: "Green", hue: 145, hueMin: 132, hueMax: 156, sweepDir: 1 },
+  { kind: "rainbow", id: "cyan", name: "Cyan", hue: 204, hueMin: 190, hueMax: 218, sweepDir: 1 },
+  { kind: "rainbow", id: "blue", name: "Blue", hue: 254, hueMin: 242, hueMax: 266, sweepDir: 1 },
+  { kind: "rainbow", id: "purple", name: "Purple", hue: 297, hueMin: 286, hueMax: 312, sweepDir: 1 },
+  { kind: "rainbow", id: "pink", name: "Pink", hue: 344, hueMin: 332, hueMax: 352, sweepDir: 1 },
+];
+
+export const NEUTRAL_SPECS: readonly NeutralBackdropSpec[] = [
   { kind: "neutral", id: "snow", name: "Snow", l0: 0.96, l1: 0.89, tint: 0.25 },
   { kind: "neutral", id: "cloud", name: "Cloud", l0: 0.85, l1: 0.73, tint: 0.4 },
   { kind: "neutral", id: "mist", name: "Mist", l0: 0.68, l1: 0.53, tint: 0.55 },
@@ -106,92 +92,396 @@ export const BACKDROP_SPECS: readonly BackdropSpec[] = [
   { kind: "neutral", id: "ink", name: "Ink", l0: 0.2, l1: 0.11, tint: 0.6 },
 ];
 
-const SPEC_BY_ID = new Map<string, BackdropSpec>(BACKDROP_SPECS.map((spec) => [spec.id, spec]));
+export const BACKDROP_SPECS: readonly BackdropSpec[] = [...RAINBOW_SPECS, ...NEUTRAL_SPECS];
+
+const RAINBOW_BY_ID = new Map<string, RainbowHueSpec>(RAINBOW_SPECS.map((spec) => [spec.id, spec]));
+const NEUTRAL_BY_ID = new Map<string, NeutralBackdropSpec>(NEUTRAL_SPECS.map((spec) => [spec.id, spec]));
+
+interface LegacyAlias {
+  readonly name: string;
+  readonly hueId: string;
+  readonly tone: BackdropTone;
+  readonly spread: number;
+}
 
 /**
- * Retired preset ids kept alive so every v1 share link and stored workspace
- * carrying one still resolves cleanly to its closest rainbow spec under its
- * original id. `midnight`, `graphite` and `ink` are still first-class members
- * of `BACKDROP_SPECS` above.
+ * Retired preset ids from earlier Boron releases (both the original v1 set and
+ * the previous deep rainbow row) kept alive so every share link and stored
+ * workspace still resolves cleanly under its original id.
  */
-const LEGACY_ALIASES: Readonly<Record<string, { name: string; target: string }>> = {
-  ember: { name: "Ember", target: "orange" },
-  mint: { name: "Mint", target: "green" },
-  dusk: { name: "Dusk", target: "pink" },
-  sand: { name: "Sand", target: "amber" },
-  arctic: { name: "Arctic", target: "cyan" },
+const LEGACY_ALIASES: Readonly<Record<string, LegacyAlias>> = {
+  // Original v1 presets (`midnight` is also `V1_DEFAULTS.backdrop` in wire.ts).
+  midnight: { name: "Midnight", hueId: "purple", tone: "deep", spread: 18 },
+  ember: { name: "Ember", hueId: "orange", tone: "vivid", spread: 18 },
+  mint: { name: "Mint", hueId: "green", tone: "vivid", spread: 18 },
+  dusk: { name: "Dusk", hueId: "pink", tone: "vivid", spread: 18 },
+  sand: { name: "Sand", hueId: "yellow", tone: "deep", spread: 18 },
+  arctic: { name: "Arctic", hueId: "cyan", tone: "vivid", spread: 18 },
+  // Retired deep-row presets (now expressed as `<hue>:deep`).
+  crimson: { name: "Crimson", hueId: "red", tone: "deep", spread: 18 },
+  rust: { name: "Rust", hueId: "orange", tone: "deep", spread: 18 },
+  amber: { name: "Amber", hueId: "yellow", tone: "deep", spread: 18 },
+  forest: { name: "Forest", hueId: "green", tone: "deep", spread: 18 },
+  teal: { name: "Teal", hueId: "cyan", tone: "deep", spread: 18 },
+  navy: { name: "Navy", hueId: "blue", tone: "deep", spread: 18 },
+  plum: { name: "Plum", hueId: "pink", tone: "deep", spread: 18 },
+};
+
+interface ToneAnchor {
+  readonly h: number;
+  /** Natural OKLCH lightness centre for this hue in this tone. */
+  readonly l: number;
+  /** Lightness fall from highlight end to shadow end at narrow spreads. */
+  readonly d: number;
+  /** Baseline OKLCH chroma before theme harmonization. */
+  readonly c: number;
+}
+
+/**
+ * Smooth periodic `(L, depth, C)` curves around the OKLCH hue wheel for each
+ * tone. Sampling every stop along a wide gradient at its *own* hue's natural
+ * luminance keeps yellow luminous, orange glowing, and blue/purple deep —
+ * avoiding muddy olive or washed-out pastel midpoints even on 120°–180° arcs.
+ */
+const TONE_CURVES: Readonly<Record<BackdropTone, readonly ToneAnchor[]>> = {
+  deep: [
+    { h: 24, l: 0.4, d: 0.15, c: 0.155 },
+    { h: 46, l: 0.49, d: 0.15, c: 0.148 },
+    { h: 84, l: 0.59, d: 0.15, c: 0.142 },
+    { h: 147, l: 0.45, d: 0.16, c: 0.135 },
+    { h: 204, l: 0.45, d: 0.16, c: 0.118 },
+    { h: 256, l: 0.38, d: 0.15, c: 0.148 },
+    { h: 294, l: 0.37, d: 0.16, c: 0.162 },
+    { h: 344, l: 0.41, d: 0.15, c: 0.155 },
+  ],
+  vivid: [
+    { h: 26, l: 0.6, d: 0.15, c: 0.195 },
+    { h: 50, l: 0.71, d: 0.13, c: 0.18 },
+    { h: 95, l: 0.84, d: 0.12, c: 0.168 },
+    { h: 145, l: 0.7, d: 0.17, c: 0.172 },
+    { h: 204, l: 0.71, d: 0.18, c: 0.132 },
+    { h: 254, l: 0.58, d: 0.17, c: 0.188 },
+    { h: 297, l: 0.57, d: 0.17, c: 0.2 },
+    { h: 344, l: 0.65, d: 0.15, c: 0.192 },
+  ],
+  pastel: [
+    { h: 24, l: 0.82, d: 0.08, c: 0.105 },
+    { h: 52, l: 0.86, d: 0.08, c: 0.102 },
+    { h: 96, l: 0.92, d: 0.07, c: 0.105 },
+    { h: 146, l: 0.87, d: 0.08, c: 0.1 },
+    { h: 202, l: 0.88, d: 0.08, c: 0.082 },
+    { h: 252, l: 0.83, d: 0.09, c: 0.098 },
+    { h: 296, l: 0.83, d: 0.09, c: 0.108 },
+    { h: 346, l: 0.85, d: 0.08, c: 0.105 },
+  ],
 };
 
 const wrapHue = (h: number) => ((h % 360) + 360) % 360;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const oklchHex = (l: number, c: number, h: number) =>
   formatHex(clampChroma({ mode: "oklch", l, c, h: wrapHue(h) }, "oklch"));
 
-function specToBackground(spec: BackdropSpec, id = spec.id, name = spec.name, solid = false): Background {
-  if (spec.kind === "neutral") {
-    const c = 0.015 * spec.tint;
-    const h = 264;
-    if (solid) {
-      return { id, name, angle: 0, stops: [oklchHex((spec.l0 + spec.l1) / 2, c, h)] };
+/** Sample the natural `(l, d, c)` curve at any OKLCH hue for `tone`. */
+export function sampleToneCurve(hueDeg: number, tone: BackdropTone): { l: number; d: number; c: number } {
+  const curve = TONE_CURVES[tone];
+  const h = wrapHue(hueDeg);
+  const n = curve.length;
+  for (let i = 0; i < n; i++) {
+    const a = curve[i]!;
+    const b = curve[(i + 1) % n]!;
+    const span = i + 1 < n ? b.h - a.h : b.h + 360 - a.h;
+    const off = (((h - a.h) % 360) + 360) % 360;
+    if (off <= span) {
+      const t = span > 0 ? off / span : 0;
+      return { l: lerp(a.l, b.l, t), d: lerp(a.d, b.d, t), c: lerp(a.c, b.c, t) };
     }
-    return {
-      id,
-      name,
-      angle: DEFAULT_GRADIENT_ANGLE,
-      stops: [oklchHex(spec.l0, c, h), oklchHex(spec.l1, c, h)],
-    };
   }
-  if (solid) {
-    return { id, name, angle: 0, stops: [oklchHex((spec.l0 + spec.l1) / 2, spec.chroma, spec.hue)] };
-  }
-  const h0 = wrapHue(spec.hue - spec.sweepDir * (PRESET_SWEEP / 2));
-  const h1 = wrapHue(spec.hue + spec.sweepDir * (PRESET_SWEEP / 2));
-  return {
-    id,
-    name,
-    angle: DEFAULT_GRADIENT_ANGLE,
-    stops: [oklchHex(spec.l0, spec.chroma, h0), oklchHex(spec.l1, spec.chroma * 1.05, h1)],
-  };
+  const first = curve[0]!;
+  return { l: first.l, d: first.d, c: first.c };
 }
 
-export const BACKGROUNDS: readonly Background[] = BACKDROP_SPECS.map((spec) => specToBackground(spec));
-
-const BACKGROUND_BY_ID = new Map<string, Background>(BACKGROUNDS.map((background) => [background.id, background]));
-
-const LEGACY_BY_ID = new Map<string, Background>(
-  Object.entries(LEGACY_ALIASES).map(([id, { name, target }]) => [
-    id,
-    specToBackground(SPEC_BY_ID.get(target)!, id, name),
-  ]),
-);
+/**
+ * How many OKLCH stops to emit for a given hue spread so CSS/Canvas/SVG linear
+ * RGB interpolation never cuts across the grey centre of the colour wheel.
+ */
+export function stopCountForSpread(spreadDeg: number): number {
+  if (spreadDeg <= 40) return 2;
+  if (spreadDeg <= 90) return 3;
+  if (spreadDeg <= 140) return 4;
+  return 5;
+}
 
 /**
- * Look up the authored spec for any named preset id — current, legacy, or
- * `solid:<preset>`. Returns `null` for transparent and custom backdrops.
+ * Render stops along a rainbow hue arc centred at `centerH`. Shared by the
+ * unadapted fallback here and the theme-harmonized path in `backdrop.ts`.
  */
-export function backdropSpecById(id: string): BackdropSpec | null {
-  const bare = solidPresetTarget(id) ?? id;
-  const direct = SPEC_BY_ID.get(bare);
-  if (direct) return direct;
-  const legacy = LEGACY_ALIASES[bare];
-  return legacy ? SPEC_BY_ID.get(legacy.target) ?? null : null;
+export function buildRainbowStops(
+  centerH: number,
+  sweepDir: -1 | 1,
+  tone: BackdropTone,
+  spreadDeg: number,
+  solid: boolean,
+  chromaScale = 1,
+  lightnessShift = 0,
+): string[] {
+  const lTrack = tone === "pastel" ? 0.45 : 1;
+  if (solid) {
+    const base = sampleToneCurve(centerH, tone);
+    const l = Math.max(0.16, Math.min(0.95, base.l + lightnessShift * lTrack));
+    const c = Math.max(0.045, base.c * chromaScale);
+    return [oklchHex(l, c, centerH)];
+  }
+
+  const count = stopCountForSpread(spreadDeg);
+  const depthScale = spreadDeg <= 40 ? 1 : lerp(1, 0.45, Math.min(1, (spreadDeg - 40) / 120));
+  const stops: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const h = wrapHue(centerH + sweepDir * spreadDeg * (t - 0.5));
+    const base = sampleToneCurve(h, tone);
+    const lOffset = (0.5 - t) * base.d * depthScale + lightnessShift * lTrack;
+    const l = Math.max(0.14, Math.min(0.96, base.l + lOffset));
+    const c = Math.max(0.045, base.c * chromaScale * (1 + t * 0.04));
+    stops.push(oklchHex(l, c, h));
+  }
+  return stops;
+}
+
+export type ParsedPresetBackdrop =
+  | {
+      readonly kind: "rainbow";
+      readonly spec: RainbowHueSpec;
+      readonly tone: BackdropTone;
+      readonly spread: number;
+      readonly solid: boolean;
+      readonly id: string;
+      readonly name: string;
+      readonly legacy: boolean;
+    }
+  | {
+      readonly kind: "neutral";
+      readonly spec: NeutralBackdropSpec;
+      readonly solid: boolean;
+      readonly id: string;
+      readonly name: string;
+      readonly legacy: false;
+    };
+
+const TONE_SET = new Set<string>(BACKDROP_TONES);
+const SPREAD_PART = /^\d{1,3}$/;
+
+export function isBackdropTone(value: string): value is BackdropTone {
+  return TONE_SET.has(value);
+}
+
+function parseSpread(raw: string): number | null {
+  if (!SPREAD_PART.test(raw)) return null;
+  const value = Number(raw);
+  return value >= MIN_HUE_SPREAD && value <= MAX_HUE_SPREAD ? value : null;
+}
+
+/**
+ * Format a rainbow preset into its single canonical string id:
+ * - Solid: `solid:<hue>` (vivid) or `solid:<hue>:<tone>`
+ * - Gradient: `<hue>` (vivid + 90°), `<hue>:<tone>` (90°), `<hue>:<spread>` (vivid),
+ *   or `<hue>:<tone>:<spread>`
+ */
+export function formatRainbowBackdropId(
+  hueId: string,
+  tone: BackdropTone = DEFAULT_TONE,
+  spread: number = DEFAULT_HUE_SPREAD,
+  solid = false,
+): string {
+  if (solid) {
+    return tone === DEFAULT_TONE ? `${SOLID_PREFIX}${hueId}` : `${SOLID_PREFIX}${hueId}:${tone}`;
+  }
+  const clamped = Math.max(MIN_HUE_SPREAD, Math.min(MAX_HUE_SPREAD, Math.round(spread)));
+  if (tone === DEFAULT_TONE && clamped === DEFAULT_HUE_SPREAD) return hueId;
+  if (clamped === DEFAULT_HUE_SPREAD) return `${hueId}:${tone}`;
+  if (tone === DEFAULT_TONE) return `${hueId}:${clamped}`;
+  return `${hueId}:${tone}:${clamped}`;
+}
+
+/**
+ * Parse any named backdrop id — current rainbow (with optional tone/spread),
+ * neutral, `solid:<preset>`, or retired legacy alias — or `null` if unknown.
+ */
+export function parsePresetBackdropId(id: string): ParsedPresetBackdrop | null {
+  const solid = id.startsWith(SOLID_PREFIX);
+  const body = solid ? id.slice(SOLID_PREFIX.length) : id;
+  if (!body) return null;
+
+  const parts = body.split(":");
+  const head = parts[0]!;
+
+  // 1. Neutral presets take no tone or spread suffix.
+  const neutral = NEUTRAL_BY_ID.get(head);
+  if (neutral) {
+    if (parts.length !== 1) return null;
+    return { kind: "neutral", spec: neutral, solid, id, name: neutral.name, legacy: false };
+  }
+
+  // 2. Retired legacy ids (e.g. `midnight`, `ember`, `crimson`, `solid:mint`).
+  const legacy = LEGACY_ALIASES[head];
+  if (legacy) {
+    if (parts.length !== 1) return null;
+    const spec = RAINBOW_BY_ID.get(legacy.hueId)!;
+    return {
+      kind: "rainbow",
+      spec,
+      tone: legacy.tone,
+      spread: legacy.spread,
+      solid,
+      id,
+      name: legacy.name,
+      legacy: true,
+    };
+  }
+
+  // 3. Current rainbow hues: `<hue>`, `<hue>:<tone>`, `<hue>:<spread>`, `<hue>:<tone>:<spread>`,
+  //    or `solid:<hue>` / `solid:<hue>:<tone>`.
+  const rainbow = RAINBOW_BY_ID.get(head);
+  if (!rainbow) return null;
+
+  if (solid) {
+    if (parts.length === 1) {
+      return {
+        kind: "rainbow",
+        spec: rainbow,
+        tone: DEFAULT_TONE,
+        spread: DEFAULT_HUE_SPREAD,
+        solid: true,
+        id: formatRainbowBackdropId(rainbow.id, DEFAULT_TONE, DEFAULT_HUE_SPREAD, true),
+        name: rainbow.name,
+        legacy: false,
+      };
+    }
+    if (parts.length === 2 && isBackdropTone(parts[1]!)) {
+      const tone = parts[1]!;
+      return {
+        kind: "rainbow",
+        spec: rainbow,
+        tone,
+        spread: DEFAULT_HUE_SPREAD,
+        solid: true,
+        id: formatRainbowBackdropId(rainbow.id, tone, DEFAULT_HUE_SPREAD, true),
+        name: rainbow.name,
+        legacy: false,
+      };
+    }
+    return null;
+  }
+
+  if (parts.length === 1) {
+    return {
+      kind: "rainbow",
+      spec: rainbow,
+      tone: DEFAULT_TONE,
+      spread: DEFAULT_HUE_SPREAD,
+      solid: false,
+      id: rainbow.id,
+      name: rainbow.name,
+      legacy: false,
+    };
+  }
+  if (parts.length === 2) {
+    const second = parts[1]!;
+    if (isBackdropTone(second)) {
+      return {
+        kind: "rainbow",
+        spec: rainbow,
+        tone: second,
+        spread: DEFAULT_HUE_SPREAD,
+        solid: false,
+        id: formatRainbowBackdropId(rainbow.id, second, DEFAULT_HUE_SPREAD, false),
+        name: rainbow.name,
+        legacy: false,
+      };
+    }
+    const spread = parseSpread(second);
+    if (spread !== null) {
+      return {
+        kind: "rainbow",
+        spec: rainbow,
+        tone: DEFAULT_TONE,
+        spread,
+        solid: false,
+        id: formatRainbowBackdropId(rainbow.id, DEFAULT_TONE, spread, false),
+        name: rainbow.name,
+        legacy: false,
+      };
+    }
+    return null;
+  }
+  if (parts.length === 3 && isBackdropTone(parts[1]!)) {
+    const tone = parts[1]!;
+    const spread = parseSpread(parts[2]!);
+    if (spread === null) return null;
+    return {
+      kind: "rainbow",
+      spec: rainbow,
+      tone,
+      spread,
+      solid: false,
+      id: formatRainbowBackdropId(rainbow.id, tone, spread, false),
+      name: rainbow.name,
+      legacy: false,
+    };
+  }
+  return null;
+}
+
+/**
+ * Canonicalize any recognized preset id. Legacy aliases (`midnight`, `mint`, …)
+ * keep their original spelling so frozen v1 links round-trip unchanged; current
+ * presets fold redundant defaults (`orange:vivid:90` → `orange`).
+ */
+export function normalizePresetBackdropId(id: string): string | null {
+  const parsed = parsePresetBackdropId(id);
+  if (!parsed) return null;
+  return parsed.legacy ? id : parsed.id;
 }
 
 /** Whether `id` names the flat-solid form of a built-in (or legacy) preset. */
 export function isSolidPresetId(id: string): boolean {
-  return solidPresetTarget(id) !== null;
-}
-
-/** The underlying preset id of a `solid:<preset>` id, or `null` if it is not one. */
-export function solidPresetTarget(id: string): string | null {
-  if (!id.startsWith(SOLID_PREFIX)) return null;
-  const target = id.slice(SOLID_PREFIX.length);
-  return SPEC_BY_ID.has(target) || target in LEGACY_ALIASES ? target : null;
+  const parsed = parsePresetBackdropId(id);
+  return parsed !== null && parsed.solid;
 }
 
 export function toSolidPresetId(presetId: string): string {
-  return `${SOLID_PREFIX}${presetId}`;
+  const parsed = parsePresetBackdropId(presetId);
+  if (parsed && parsed.kind === "rainbow" && !parsed.legacy) {
+    return formatRainbowBackdropId(parsed.spec.id, parsed.tone, parsed.spread, true);
+  }
+  return presetId.startsWith(SOLID_PREFIX) ? presetId : `${SOLID_PREFIX}${presetId}`;
 }
+
+function parsedPresetToBackground(parsed: ParsedPresetBackdrop): Background {
+  if (parsed.kind === "neutral") {
+    const c = 0.015 * parsed.spec.tint;
+    const h = 264;
+    if (parsed.solid) {
+      return { id: parsed.id, name: parsed.name, angle: 0, stops: [oklchHex((parsed.spec.l0 + parsed.spec.l1) / 2, c, h)] };
+    }
+    return {
+      id: parsed.id,
+      name: parsed.name,
+      angle: DEFAULT_GRADIENT_ANGLE,
+      stops: [oklchHex(parsed.spec.l0, c, h), oklchHex(parsed.spec.l1, c, h)],
+    };
+  }
+  return {
+    id: parsed.id,
+    name: parsed.name,
+    angle: parsed.solid ? 0 : DEFAULT_GRADIENT_ANGLE,
+    stops: buildRainbowStops(parsed.spec.hue, parsed.spec.sweepDir, parsed.tone, parsed.spread, parsed.solid),
+  };
+}
+
+export const BACKGROUNDS: readonly Background[] = BACKDROP_SPECS.map((spec) =>
+  parsedPresetToBackground(parsePresetBackdropId(spec.id)!),
+);
 
 /**
  * A backdrop id that *is* a colour — `#ff6600`, `#f60` — is a flat fill someone
@@ -244,7 +534,6 @@ export function parseCustomGradientId(id: string): { stops: string[]; angle: num
   let angle = DEFAULT_GRADIENT_ANGLE;
   const at = id.indexOf("@");
   if (at !== -1) {
-    // Reject multiple `@` signs or anything other than 0-359 integer degrees.
     const rawAngle = id.slice(at + 1);
     if (!ANGLE_PART.test(rawAngle)) return null;
     angle = Number(rawAngle);
@@ -295,8 +584,6 @@ export function companionStop(hex: string): string {
   const c = toOklch(hex);
   if (!c) return "#1d4ed8";
   const hue = c.h ?? 264;
-  // Move darker unless the starting colour is already near-black, in which case
-  // lift the companion so the gradient stays visible.
   const l = c.l > 0.28 ? Math.max(0.12, c.l - 0.16) : Math.min(0.85, c.l + 0.18);
   const shift = c.c > 0.03 ? (hue < 120 ? -16 : 16) : 0;
   return oklchHex(l, c.c, hue + shift);
@@ -342,13 +629,8 @@ export function backgroundById(id: string): Background | null {
       stops: gradient.stops,
     };
   }
-  const solidTarget = solidPresetTarget(id);
-  if (solidTarget) {
-    const spec = backdropSpecById(solidTarget)!;
-    const name = LEGACY_ALIASES[solidTarget]?.name ?? spec.name;
-    return specToBackground(spec, id, name, true);
-  }
-  return BACKGROUND_BY_ID.get(id) ?? LEGACY_BY_ID.get(id) ?? null;
+  const parsed = parsePresetBackdropId(id);
+  return parsed ? parsedPresetToBackground(parsed) : null;
 }
 
 export function backgroundCss(background: Background | null): string {

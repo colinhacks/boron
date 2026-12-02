@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { oklch } from "culori";
 import { THEMES, themeById } from "../core/themes.ts";
-import { BACKGROUNDS, backgroundById, toSolidPresetId } from "./background.ts";
+import { BACKGROUNDS, backgroundById, formatRainbowBackdropId, toSolidPresetId } from "./background.ts";
 import { themedBackground } from "./backdrop.ts";
 
 const nord = themeById("nord");
 const vscode = themeById("vscode");
 const orange = backgroundById("orange")!;
 
-/** Total hue travelled along a gradient, in degrees. */
+/** Total hue travelled along a multi-stop gradient, in degrees. */
 function hueSpan(stops: readonly string[]): number {
   const hues = stops.map((stop) => oklch(stop)!.h ?? 0);
   return hues
@@ -18,6 +18,9 @@ function hueSpan(stops: readonly string[]): number {
 
 const medianChroma = (stops: readonly string[]) =>
   [...stops.map((stop) => oklch(stop)!.c)].sort((a, b) => a - b)[Math.floor(stops.length / 2)]!;
+
+const meanLightness = (stops: readonly string[]) =>
+  stops.reduce((sum, stop) => sum + oklch(stop)!.l, 0) / stops.length;
 
 describe("themedBackground", () => {
   it("keeps the backdrop's identity — only the stops move", () => {
@@ -33,11 +36,6 @@ describe("themedBackground", () => {
     expect(themedBackground(null, nord)).toBeNull();
   });
 
-  /**
-   * Presets (both gradient and `solid:<preset>`) are roles the theme
-   * harmonizes; a fill or custom gradient somebody picked by hand is the answer
-   * itself. Adapting it would paint different stops than the picker is showing.
-   */
   it("hands back picked flat fills and custom gradients untouched, on every theme", () => {
     const fill = backgroundById("#ff6600")!;
     const customGrad = backgroundById("#ff9526,#fde047,#ea580c@45")!;
@@ -67,23 +65,47 @@ describe("themedBackground", () => {
     );
   });
 
-  /**
-   * Every chromatic rainbow column sits inside a strict hue fence so harmonizing
-   * to a theme never steals a colour's identity — orange never turns pink on
-   * Dracula, yellow never turns lime on Boron, and green never turns olive on
-   * Tokyo Night.
-   */
-  it("keeps every vivid rainbow column in strict monotonic hue order on every theme", () => {
-    const vivid = BACKGROUNDS.slice(0, 8);
+  it("separates Deep, Vivid, and Pastel cleanly by lightness across every rainbow hue and theme", () => {
     for (const theme of THEMES) {
-      const hues = vivid.map((background) => {
+      for (const spec of BACKGROUNDS.slice(0, 8)) {
+        const deep = themedBackground(backgroundById(formatRainbowBackdropId(spec.id, "deep", 90, false)), theme)!;
+        const vivid = themedBackground(backgroundById(formatRainbowBackdropId(spec.id, "vivid", 90, false)), theme)!;
+        const pastel = themedBackground(backgroundById(formatRainbowBackdropId(spec.id, "pastel", 90, false)), theme)!;
+        expect(meanLightness(deep.stops), `${spec.id} deep < vivid on ${theme.id}`).toBeLessThan(meanLightness(vivid.stops) - 0.1);
+        expect(meanLightness(vivid.stops), `${spec.id} vivid < pastel on ${theme.id}`).toBeLessThan(meanLightness(pastel.stops) - 0.05);
+      }
+    }
+  });
+
+  it("tracks the requested hue spread from monochrome (0°) up to wide multi-stop arcs (150°)", () => {
+    for (const theme of THEMES) {
+      const mono = themedBackground(backgroundById("orange:0"), theme)!;
+      const mid = themedBackground(backgroundById("orange"), theme)!;
+      const wide = themedBackground(backgroundById("orange:pastel:150"), theme)!;
+
+      expect(mono.stops).toHaveLength(2);
+      expect(hueSpan(mono.stops), `0° on ${theme.id}`).toBeLessThan(4);
+
+      expect(mid.stops).toHaveLength(3);
+      expect(hueSpan(mid.stops), `90° on ${theme.id}`).toBeGreaterThan(80);
+      expect(hueSpan(mid.stops), `90° on ${theme.id}`).toBeLessThan(100);
+
+      expect(wide.stops).toHaveLength(5);
+      expect(hueSpan(wide.stops), `150° on ${theme.id}`).toBeGreaterThan(135);
+      expect(hueSpan(wide.stops), `150° on ${theme.id}`).toBeLessThan(165);
+    }
+  });
+
+  it("keeps every rainbow column in strict monotonic hue order on every theme", () => {
+    const rainbow = BACKGROUNDS.slice(0, 8);
+    for (const theme of THEMES) {
+      const hues = rainbow.map((background) => {
         const solid = themedBackground(backgroundById(toSolidPresetId(background.id)), theme)!;
         return oklch(solid.stops[0]!)!.h ?? 0;
       });
       for (let i = 1; i < hues.length; i++) {
-        expect(hues[i]!, `${vivid[i - 1]!.id} -> ${vivid[i]!.id} on ${theme.id}`).toBeGreaterThan(hues[i - 1]! + 15);
+        expect(hues[i]!, `${rainbow[i - 1]!.id} -> ${rainbow[i]!.id} on ${theme.id}`).toBeGreaterThan(hues[i - 1]! + 15);
       }
-      // Red stays red, orange stays orange, yellow stays yellow, green stays green.
       expect(hues[0], `red on ${theme.id}`).toBeGreaterThanOrEqual(18);
       expect(hues[0], `red on ${theme.id}`).toBeLessThanOrEqual(35);
       expect(hues[1], `orange on ${theme.id}`).toBeGreaterThanOrEqual(41);
@@ -92,16 +114,6 @@ describe("themedBackground", () => {
       expect(hues[2], `yellow on ${theme.id}`).toBeLessThanOrEqual(107);
       expect(hues[3], `green on ${theme.id}`).toBeGreaterThanOrEqual(131);
       expect(hues[3], `green on ${theme.id}`).toBeLessThanOrEqual(157);
-    }
-  });
-
-  it("keeps every chromatic gradient inside its clean tonal sweep", () => {
-    for (const background of BACKGROUNDS.slice(0, 16)) {
-      for (const theme of THEMES) {
-        const sweep = hueSpan(themedBackground(background, theme)!.stops);
-        expect(sweep, `${background.id} on ${theme.id}`).toBeGreaterThan(10);
-        expect(sweep, `${background.id} on ${theme.id}`).toBeLessThan(26);
-      }
     }
   });
 

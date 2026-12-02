@@ -306,7 +306,7 @@ export function formatApiDocsText(docs: ApiDocsSchema): string {
     `  ${docs.themes.map((t) => `${t.id} (${t.name})`).join(", ")}`,
     "",
     "Backdrops",
-    `  ${docs.backdrops.map((b) => `${b.id} (${b.name})`).join(", ")}, solid:<id>, #rrggbb, or #rrggbb,#rrggbb[@angle]`,
+    `  ${docs.backdrops.map((b) => `${b.id} (${b.name})`).join(", ")}, <hue>:<pastel|vivid|deep>[:<0-180>], solid:<id>[:<tone>], #rrggbb, or #rrggbb,#rrggbb[@angle]`,
     "",
     "Languages",
     `  auto, ansi, ${docs.languages.map((l) => l.id).join(", ")}`,

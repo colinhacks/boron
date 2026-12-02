@@ -7,22 +7,29 @@ import {
 } from "../core/highlight.ts";
 import { THEMES, type Theme } from "../core/themes.ts";
 import {
-  BACKGROUNDS,
+  BACKDROP_TONES,
   DEFAULT_BACKGROUND_ID,
   DEFAULT_GRADIENT_ANGLE,
+  DEFAULT_HUE_SPREAD,
+  DEFAULT_TONE,
+  MAX_HUE_SPREAD,
+  MIN_HUE_SPREAD,
+  NEUTRAL_SPECS,
+  RAINBOW_SPECS,
   TRANSPARENT_ID,
   backgroundById,
   backgroundCss,
   companionStop,
   formatCustomGradientId,
+  formatRainbowBackdropId,
   isCustomBackgroundId,
   isCustomGradientId,
   isFillId,
-  isSolidPresetId,
   midpointStop,
   normalizeFillId,
-  solidPresetTarget,
+  parsePresetBackdropId,
   toSolidPresetId,
+  type BackdropTone,
   type Background,
 } from "../export/background.ts";
 import { themedBackground } from "../export/backdrop.ts";
@@ -37,6 +44,12 @@ import {
 } from "../export/layout.ts";
 
 type BackdropMode = "gradient" | "solid";
+
+const TONE_LABELS: Readonly<Record<BackdropTone, string>> = {
+  pastel: "Pastel",
+  vivid: "Vivid",
+  deep: "Deep",
+};
 
 const QUICK_ANGLES: readonly { deg: number; label: string }[] = [
   { deg: 45, label: "45°" },
@@ -186,7 +199,7 @@ function Field({
   children,
 }: {
   label: string;
-  hint?: string;
+  hint?: string | undefined;
   locked?: boolean;
   children: ReactNode;
 }) {
@@ -254,6 +267,12 @@ function Switch({ label, checked, onChange }: SwitchProps) {
   );
 }
 
+/** Collapse a 4- or 5-stop OKLCH arc to `[first, middle, last]` when seeding the 2–3 stop custom editor. */
+function seedStopsForEditor(stops: readonly string[]): string[] {
+  if (stops.length <= 3) return [...stops];
+  return [stops[0]!, stops[Math.floor(stops.length / 2)]!, stops.at(-1)!];
+}
+
 export interface SidebarProps {
   theme: Theme;
   onThemeChange: (id: string) => void;
@@ -280,24 +299,38 @@ export function Sidebar({
 }: SidebarProps) {
   const aspect = aspectById(frame.aspect);
   const [customOpen, setCustomOpen] = useState(false);
-  // Used only when Transparent is active so toggling Gradient / Solid still
-  // flips the swatch grid preview between both styles.
+  // Remember the reader's last Gradient/Solid, Tone, and Hue spread across
+  // Neutrals, Transparent, and Solid ↔ Gradient toggles so switching back lands
+  // right where they left off.
   const [preferredMode, setPreferredMode] = useState<BackdropMode>("gradient");
-  // Remembers the full custom gradient across a Gradient → Solid → Gradient
-  // toggle so switching to Solid and back does not discard the other stops.
+  const [preferredTone, setPreferredTone] = useState<BackdropTone>(DEFAULT_TONE);
+  const [preferredSpread, setPreferredSpread] = useState<number>(DEFAULT_HUE_SPREAD);
   const rememberedGradient = useRef<{ stops: string[]; angle: number } | null>(null);
 
+  const parsedPreset = background ? parsePresetBackdropId(background.id) : null;
   const isCustom = background !== null && isCustomBackgroundId(background.id);
-  const isFlat = background !== null && (isFillId(background.id) || isSolidPresetId(background.id));
+  const isFlat = background !== null && (isFillId(background.id) || (parsedPreset?.solid ?? false));
   const mode: BackdropMode = background === null ? preferredMode : isFlat ? "solid" : "gradient";
+
+  const activeTone: BackdropTone =
+    parsedPreset?.kind === "rainbow" ? parsedPreset.tone : preferredTone;
+  const activeSpread: number =
+    parsedPreset?.kind === "rainbow" && !parsedPreset.solid ? parsedPreset.spread : preferredSpread;
+
+  useEffect(() => {
+    if (parsedPreset?.kind === "rainbow") {
+      setPreferredTone(parsedPreset.tone);
+      if (!parsedPreset.solid) setPreferredSpread(parsedPreset.spread);
+    }
+  }, [parsedPreset?.kind, parsedPreset?.kind === "rainbow" ? parsedPreset.tone : null, parsedPreset?.kind === "rainbow" ? parsedPreset.spread : null, parsedPreset?.solid]);
 
   const fallbackBackdrop = themedBackground(backgroundById(DEFAULT_BACKGROUND_ID), theme)!;
   const activeStops: string[] =
     background && background.stops.length >= 2
-      ? [...background.stops]
+      ? seedStopsForEditor(background.stops)
       : background && background.stops.length === 1
         ? [background.stops[0]!, companionStop(background.stops[0]!)]
-        : [...fallbackBackdrop.stops];
+        : seedStopsForEditor(fallbackBackdrop.stops);
   const activeAngle =
     background && background.stops.length >= 2 ? background.angle : DEFAULT_GRADIENT_ANGLE;
   const activeSolid =
@@ -313,16 +346,20 @@ export function Sidebar({
       if (isCustomGradientId(background.id)) {
         rememberedGradient.current = { stops: [...background.stops], angle: background.angle };
         onBackgroundChange(normalizeFillId(background.stops[0]!));
-      } else if (!isFillId(background.id) && !isSolidPresetId(background.id)) {
-        onBackgroundChange(toSolidPresetId(background.id));
+      } else if (parsedPreset?.kind === "rainbow") {
+        setPreferredSpread(parsedPreset.spread);
+        onBackgroundChange(formatRainbowBackdropId(parsedPreset.spec.id, parsedPreset.tone, parsedPreset.spread, true));
+      } else if (parsedPreset?.kind === "neutral") {
+        onBackgroundChange(toSolidPresetId(parsedPreset.spec.id));
       }
       return;
     }
 
     // Switching Solid -> Gradient
-    const presetTarget = solidPresetTarget(background.id);
-    if (presetTarget) {
-      onBackgroundChange(presetTarget);
+    if (parsedPreset?.kind === "rainbow") {
+      onBackgroundChange(formatRainbowBackdropId(parsedPreset.spec.id, parsedPreset.tone, preferredSpread, false));
+    } else if (parsedPreset?.kind === "neutral") {
+      onBackgroundChange(parsedPreset.spec.id);
     } else if (isFillId(background.id)) {
       const saved = rememberedGradient.current;
       if (saved && saved.stops[0] === background.id) {
@@ -332,6 +369,24 @@ export function Sidebar({
           formatCustomGradientId([background.id, companionStop(background.id)], DEFAULT_GRADIENT_ANGLE),
         );
       }
+    }
+  };
+
+  const handleToneChange = (nextTone: BackdropTone) => {
+    setPreferredTone(nextTone);
+    if (parsedPreset?.kind === "rainbow") {
+      onBackgroundChange(
+        formatRainbowBackdropId(parsedPreset.spec.id, nextTone, activeSpread, mode === "solid"),
+      );
+    }
+  };
+
+  const handleSpreadChange = (nextSpread: number) => {
+    setPreferredSpread(nextSpread);
+    if (parsedPreset?.kind === "rainbow" && mode === "gradient") {
+      onBackgroundChange(
+        formatRainbowBackdropId(parsedPreset.spec.id, activeTone, nextSpread, false),
+      );
     }
   };
 
@@ -346,9 +401,6 @@ export function Sidebar({
       setCustomOpen(false);
       return;
     }
-    // Opening from Transparent seeds a live custom backdrop right away so the
-    // canvas immediately reflects what the drawer shows. Opening from a preset
-    // keeps the preset intact until a stop or angle is actually changed.
     if (background === null) {
       if (mode === "solid") {
         onBackgroundChange(activeSolid);
@@ -358,6 +410,19 @@ export function Sidebar({
     }
     setCustomOpen(true);
   };
+
+  const toneLockedHint =
+    background === null
+      ? "transparent"
+      : isCustom
+        ? "custom"
+        : parsedPreset?.kind === "neutral"
+          ? "neutral"
+          : undefined;
+  const spreadLockedHint = mode === "solid" ? "solid" : toneLockedHint;
+
+  // Dot preview hue on the Pastel / Vivid / Deep chips tracks the active rainbow hue.
+  const dotHueId = parsedPreset?.kind === "rainbow" ? parsedPreset.spec.id : DEFAULT_BACKGROUND_ID;
 
   return (
     <aside className="sidebar">
@@ -371,16 +436,11 @@ export function Sidebar({
           />
         </div>
         {frame.showChrome ? (
-          // No label — the panel heading and the toggle beside it already say
-          // what this is, and the box only exists while the title bar is on.
           <input
             type="text"
             name="window-title"
             className="text-input"
             aria-label="Title"
-            // Matches the clamp in `sanitizeFrame`. Without it the clamp fires
-            // on a real title, and the block a link opens is narrower than the
-            // one that was shared — the chrome widens to fit the title.
             maxLength={MAX_TITLE_LENGTH}
             value={frame.title}
             placeholder="zsh — boron"
@@ -413,11 +473,6 @@ export function Sidebar({
         </div>
       </section>
 
-      {/*
-        Next to the theme, because the two answer the same question from
-        different ends: the theme decides what `green` looks like, and this
-        decides which words are green in the first place.
-      */}
       <section className="panel">
         <h2 className="panel__title">Syntax</h2>
         <select
@@ -429,12 +484,6 @@ export function Sidebar({
           <option value="auto">
             {detectedLanguage ? `Auto-detect (${languageLabel(detectedLanguage)})` : "Auto-detect"}
           </option>
-          {/*
-            Named for what it *is* rather than for what it turns off. This is
-            what a paste carrying escape codes selects, and those colours have
-            an author — calling the option "None" would invite someone to read
-            it as "no colours" and clear a picture they were handed.
-          */}
           <option value="ansi">Custom (ANSI)</option>
           <optgroup label="Language">
             {HIGHLIGHT_LANGUAGES.map((language) => (
@@ -470,19 +519,16 @@ export function Sidebar({
         </div>
 
         <div className="background-grid">
-          {BACKGROUNDS.map((candidate) => {
-            const targetId = mode === "solid" ? toSolidPresetId(candidate.id) : candidate.id;
-            const preview = themedBackground(
-              mode === "solid" ? backgroundById(targetId) : candidate,
-              theme,
-            );
-            const isActive = background?.id === targetId;
+          {RAINBOW_SPECS.map((spec) => {
+            const targetId = formatRainbowBackdropId(spec.id, activeTone, activeSpread, mode === "solid");
+            const preview = themedBackground(backgroundById(targetId), theme);
+            const isActive = parsedPreset?.kind === "rainbow" && parsedPreset.spec.id === spec.id;
             return (
               <button
-                key={candidate.id}
+                key={spec.id}
                 type="button"
-                title={candidate.name}
-                aria-label={candidate.name}
+                title={spec.name}
+                aria-label={spec.name}
                 aria-pressed={isActive}
                 className={`background-swatch${isActive ? " background-swatch--active" : ""}`}
                 style={{ background: backgroundCss(preview) }}
@@ -493,6 +539,28 @@ export function Sidebar({
               />
             );
           })}
+
+          {NEUTRAL_SPECS.map((spec) => {
+            const targetId = mode === "solid" ? toSolidPresetId(spec.id) : spec.id;
+            const preview = themedBackground(backgroundById(targetId), theme);
+            const isActive = parsedPreset?.kind === "neutral" && parsedPreset.spec.id === spec.id;
+            return (
+              <button
+                key={spec.id}
+                type="button"
+                title={spec.name}
+                aria-label={spec.name}
+                aria-pressed={isActive}
+                className={`background-swatch${isActive ? " background-swatch--active" : ""}`}
+                style={{ background: backgroundCss(preview) }}
+                onClick={() => {
+                  onBackgroundChange(targetId);
+                  setCustomOpen(false);
+                }}
+              />
+            );
+          })}
+
           <button
             type="button"
             title="Transparent"
@@ -516,6 +584,42 @@ export function Sidebar({
             <Dropper />
           </button>
         </div>
+
+        <Field label="Tone" hint={toneLockedHint} locked={toneLockedHint !== undefined}>
+          <div className="tone-row" role="group" aria-label="Backdrop tone">
+            {BACKDROP_TONES.map((tone) => {
+              const dotColor = themedBackground(
+                backgroundById(formatRainbowBackdropId(dotHueId, tone, DEFAULT_HUE_SPREAD, true)),
+                theme,
+              )?.stops[0];
+              const active = activeTone === tone;
+              return (
+                <button
+                  key={tone}
+                  type="button"
+                  disabled={toneLockedHint !== undefined}
+                  aria-pressed={active}
+                  className={`tone-chip${active ? " tone-chip--active" : ""}`}
+                  onClick={() => handleToneChange(tone)}
+                >
+                  <i className="tone-chip__dot" style={{ background: dotColor }} aria-hidden="true" />
+                  <span className="tone-chip__label">{TONE_LABELS[tone]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+
+        <Slider
+          label="Hue spread"
+          value={activeSpread}
+          min={MIN_HUE_SPREAD}
+          max={MAX_HUE_SPREAD}
+          step={5}
+          suffix="°"
+          lockedHint={spreadLockedHint}
+          onChange={handleSpreadChange}
+        />
 
         {customOpen ? (
           <div className="backdrop-custom">
@@ -612,26 +716,13 @@ export function Sidebar({
         ) : null}
       </section>
 
-      {/*
-        No heading. Each control below names itself in the same small caps a
-        panel title uses, so "Window" would only have been a second label over
-        five labels — and the sliders are legible in a way that a group needs a
-        name to be: nobody reads "Padding" and wonders what it is padding.
-      */}
       <section className="panel">
-        {/*
-          First, because it is the one control here that decides what the others
-          can still do: everything below sizes a block, and this decides whether
-          the image is sized by that block or fixed from the outside.
-        */}
         <Field label="Aspect ratio" hint={aspect ? `${aspect.width} × ${aspect.height}` : "fits the content"}>
           <div className="aspect-row">
             {[null, ...ASPECT_PRESETS].map((candidate) => (
               <button
                 key={candidate?.id ?? "free"}
                 type="button"
-                // The ring, not the accent: this is a set you pick one of, like
-                // a theme or a backdrop, and the accent means action here.
                 className={`aspect-chip${candidate?.id === frame.aspect ? " aspect-chip--active" : ""}`}
                 aria-pressed={candidate?.id === frame.aspect}
                 onClick={() => onFrameChange({ aspect: candidate?.id ?? null })}
@@ -661,9 +752,6 @@ export function Sidebar({
           value={frame.framePadding}
           min={0}
           max={140}
-          // A fixed canvas leaves whatever it leaves around the block, so there
-          // is nothing here to set. Width stays live and does the job people
-          // reach for this slider to do: fewer columns is a bigger block.
           lockedHint={aspect ? "set by the aspect" : undefined}
           onChange={(framePadding) => onFrameChange({ framePadding })}
         />

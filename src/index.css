@@ -720,7 +720,7 @@ kbd {
   color: var(--text);
 }
 
-/* 8 × 3 grid: vivid rainbow, deep rainbow, and theme-tinted neutrals + Transparent + Custom. */
+/* 8 × 2 grid: single rainbow row plus theme-tinted neutrals, Transparent and Custom. */
 .background-grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -801,6 +801,58 @@ kbd {
 /* Drawer open while still seeded from a preset: show ownership without drawing a second selection ring. */
 .background-swatch--open {
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.72);
+}
+
+.tone-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tone-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  line-height: 16px;
+  cursor: pointer;
+  transition:
+    color 100ms ease,
+    border-color 100ms ease;
+}
+
+.tone-chip:not(.tone-chip--active):not(:disabled):hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.tone-chip:disabled {
+  cursor: default;
+}
+
+.tone-chip--active {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  color: var(--text);
+}
+
+.tone-chip__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.tone-chip__label {
+  display: block;
 }
 
 .backdrop-custom {

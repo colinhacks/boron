@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LineElement } from "./core/document.ts";
 import { DEFAULT_THEME } from "./core/themes.ts";
-import { DEFAULT_BACKGROUND_ID } from "./export/background.ts";
 import { DEFAULT_FRAME } from "./export/layout.ts";
 import {
   buildShareUrl,
@@ -230,7 +229,8 @@ describe("a link written by hand", () => {
       { type: "line", children: [{ text: "a.txt" }] },
     ]);
     expect(restored?.themeId).toBe(DEFAULT_THEME.id);
-    expect(restored?.backgroundId).toBe(DEFAULT_BACKGROUND_ID);
+    // Unsaid v1 links stay pinned to `V1_DEFAULTS.backdrop` (`midnight`), even after the app default moves.
+    expect(restored?.backgroundId).toBe("midnight");
     expect(restored?.frame).toEqual(DEFAULT_FRAME);
   });
 
