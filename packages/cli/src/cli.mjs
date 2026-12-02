@@ -347,6 +347,8 @@ function captureCommand({ execString, execArgv, usePty, includePrompt, env }) {
     FORCE_COLOR: "1",
     CLICOLOR_FORCE: "1",
     COLORTERM: "truecolor",
+    PAGER: "cat",
+    GIT_PAGER: "cat",
     TERM: env.TERM && env.TERM !== "dumb" ? env.TERM : "xterm-256color",
   };
 
