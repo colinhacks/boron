@@ -229,3 +229,26 @@ test("accepts a boron.sh share URL directly and allows CLI flag overrides", asyn
   assert.equal(await runCli(["https://example.com/not-a-share-link"], badIo), 1);
   assert.match(badIo.stderrText, /not a boron\.sh share link/);
 });
+
+test("runs multiple commands in sequence with repeatable -x and logs each command to stderr", async () => {
+  let requestedUrl = "";
+  const fetch = async (url) => {
+    requestedUrl = String(url);
+    return new Response("<svg></svg>", {
+      status: 200,
+      headers: { "Content-Type": "image/svg+xml" },
+    });
+  };
+
+  const io = captureIo({ fetch });
+  const code = await runCli(
+    ["--no-pty", "-f", "svg", "-o", "-", "-x", "echo first-out", "-x", "echo second-out"],
+    io,
+  );
+  assert.equal(code, 0);
+  assert.match(io.stderrText, /Running: \$ echo first-out/);
+  assert.match(io.stderrText, /Running: \$ echo second-out/);
+  const encoded = new URL(requestedUrl).searchParams.get("content");
+  const decoded = decodeContentSync(encoded);
+  assert.equal(decoded, "$ echo first-out\nfirst-out\n\n$ echo second-out\nsecond-out");
+});

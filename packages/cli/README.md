@@ -15,7 +15,19 @@ npx boron-cli --help
 
 ## Usage
 
-Pipe ANSI terminal output from any command into `boron` (writes to a temp file in `/tmp` by default, or pass `-o`):
+Run a command directly after `--` (executed locally by `boron` in a PTY so colors are kept automatically, rendering both the `$ <cmd>` prompt and its output to `/tmp/boron-*.png` or `-o`):
+
+```bash
+boron -- git diff --stat HEAD~1
+```
+
+Run multiple commands in sequence with repeatable `-x` (`--exec`) — each command runs locally and renders in one continuous terminal screenshot:
+
+```bash
+boron -x "git branch --show-current" -x "git diff --stat HEAD~1"
+```
+
+Or pipe ANSI output from a command you already ran:
 
 ```bash
 git diff --color=always --stat | boron
@@ -25,13 +37,7 @@ FORCE_COLOR=1 pnpm test | boron -o test.png --title "pnpm test"
 Tweak a screenshot in the [boron.sh](https://boron.sh) web editor, then paste its URL straight back into `boron` to render it to disk (with optional overrides like `-f svg`):
 
 ```bash
-boron "https://boron.sh/?v=1&content=z...&theme=dracula&backdrop=pink:pastel" -o final.png
-```
-
-Run a command directly after `--` to capture colors through a PTY and prepend the `$ <cmd>` prompt line:
-
-```bash
-boron --theme dracula -o log.png -- git log --oneline -8
+boron "https://boron.sh/?v=1&content=z...&theme=dracula&backdrop=orange:pastel" -o final.png
 ```
 
 Pass a source file to auto-highlight by file extension:

@@ -68,17 +68,20 @@ curl -sS "https://boron.sh/api/docs?format=json"
 Install globally with `npm install -g boron-cli` to get the `boron` command, or invoke on demand with `npx boron-cli@0.1.0`. It wraps the same HTTP API with zero runtime dependencies and prints the saved path followed by the editable `boron.sh` link:
 
 ```bash
+# Run a command locally (boron executes it in a PTY and renders "$ <cmd>" + colored output)
+boron --theme dracula -o ./git-log.png -- git log --oneline -10
+
+# Run multiple commands in sequence in a single screenshot
+boron -x "git branch --show-current" -x "git diff --stat HEAD~1"
+
 # Pipe colored output from stdin (writes to /tmp/boron-*.png by default, or pass -o)
 FORCE_COLOR=1 pnpm test 2>&1 | boron -o ./pnpm-test.png --title "pnpm test"
 
-# Or paste a boron.sh share link straight back into the CLI to export to disk
+# Paste a boron.sh share link straight back into the CLI to export to disk
 boron "https://boron.sh/?v=1&content=z..." -o ./tweaked.png
 
 # Or run on demand with npx (pinned version)
 FORCE_COLOR=1 git status | npx boron-cli@0.1.0 -o ./status.png
-
-# Run a command directly (captures color via PTY and prepends "$ <cmd>")
-boron --theme dracula -o ./git-log.png -- git log --oneline -10
 
 # Screenshot a source file (auto-highlights by extension)
 boron src/index.ts -o ./code.svg --theme tokyo-night

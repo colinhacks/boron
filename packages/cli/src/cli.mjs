@@ -60,11 +60,11 @@ export function formatHelp() {
   return `boron ${CLI_VERSION} — terminal screenshots from ANSI output or source code (${DEFAULT_BASE_URL})
 
 Usage
+  boron [options] -- <command...>             Run a command locally and render it + its output
+  boron [options] -x "<cmd1>" -x "<cmd2>"     Run multiple commands in sequence in one screenshot
   <cmd> | boron [options] [-o out.png]        Render piped ANSI or text (defaults to /tmp/boron-*.png)
   boron [options] <file> [-o out.png]         Render a file (auto-highlights by extension)
   boron [options] <boron.sh-url> [-o out.png] Render an existing boron.sh share link directly
-  boron [options] -- <command...>             Run a command with colors and screenshot it
-  boron [options] -x "<command>"              Run a shell command and screenshot it
   boron docs [--json]                         Read live HTTP API & query parameter docs
   boron themes | backdrops | languages | aspects | formats [--json]
 
@@ -93,8 +93,8 @@ Appearance (same vocabulary as boron.sh/api/render)
       --scale <n>           Raster scale factor (0.5–3, default: 2)
   -p, --param <key=value>   Forward an extra API query parameter (repeatable)
 
-Execution
-  -x, --exec <cmd>          Execute a shell command and capture its output
+Execution (commands passed via -- or -x are executed locally by boron)
+  -x, --exec <cmd>          Run a shell command locally and capture "$ <cmd>" + output (repeatable)
       --no-prompt           Omit the leading "$ <cmd>" prompt line when using -x / --
       --no-pty              Skip PTY wrapper (use FORCE_COLOR env only)
 
@@ -106,11 +106,11 @@ General
   -v, --version             Show version
 
 Examples
+  boron -- git diff --stat HEAD~1
+  boron -x "git branch --show-current" -x "git diff --stat HEAD~1"
   git diff --color=always --stat | boron
-  FORCE_COLOR=1 pnpm test | boron -o test.png --title "pnpm test"
   boron "https://boron.sh/?v=1&content=z..." -o tweaked.png
   boron src/index.ts -o code.svg --theme tokyo-night
-  boron --theme dracula -o log.png -- git log --oneline -8
   boron --open < output.ansi
   boron docs
 `;
@@ -569,7 +569,7 @@ export async function runCli(rawArgv, io = {}) {
         shadow: { type: "string" },
         scale: { type: "string" },
         param: { type: "string", short: "p", multiple: true },
-        exec: { type: "string", short: "x" },
+        exec: { type: "string", short: "x", multiple: true },
         copy: { type: "boolean", short: "c", default: false },
         link: { type: "boolean", default: false },
         url: { type: "boolean", default: false },
@@ -613,29 +613,46 @@ export async function runCli(rawArgv, io = {}) {
     return handleInfoCommand("docs", origin, values.json, fetchImpl, stdout, stderr);
   }
   const isRegularFile = firstPositional && existsSync(firstPositional) && statSync(firstPositional).isFile();
-  if (!execArgv && !values.exec && firstPositional && INFO_COMMANDS.has(firstPositional) && !isRegularFile) {
+  const execList = values.exec ?? [];
+  const hasCommands = execList.length > 0 || (execArgv && execArgv.length > 0);
+  if (!hasCommands && firstPositional && INFO_COMMANDS.has(firstPositional) && !isRegularFile) {
     return handleInfoCommand(firstPositional, origin, values.json, fetchImpl, stdout, stderr);
   }
 
-  // Determine input content (command, Boron URL, local file, or piped stdin).
+  // Determine input content (command(s), Boron URL, local file, or piped stdin).
   let content = "";
   let preEncodedContent;
   let urlInput = null;
   let inferredLanguage;
 
-  if (values.exec || (execArgv && execArgv.length > 0)) {
-    try {
-      const captured = captureCommand({
-        execString: values.exec,
+  if (hasCommands) {
+    const commands = execList.map((execString) => ({ execString, display: execString }));
+    if (execArgv && execArgv.length > 0) {
+      commands.push({
         execArgv,
-        usePty: pty,
-        includePrompt: prompt,
-        env,
+        display: execArgv.map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(" "),
       });
-      content = captured.output;
-      if (captured.status !== 0 && !values.quiet) {
-        stderr.write(`boron: command exited with code ${captured.status} (rendering output anyway)\n`);
+    }
+
+    const blocks = [];
+    try {
+      for (const cmd of commands) {
+        if (!values.quiet) {
+          stderr.write(`Running: $ ${cmd.display}\n`);
+        }
+        const captured = captureCommand({
+          execString: cmd.execString,
+          execArgv: cmd.execArgv,
+          usePty: pty,
+          includePrompt: prompt,
+          env,
+        });
+        blocks.push(captured.output);
+        if (captured.status !== 0 && !values.quiet) {
+          stderr.write(`boron: command exited with code ${captured.status} (rendering output anyway)\n`);
+        }
       }
+      content = blocks.join("\n\n");
     } catch (error) {
       stderr.write(`boron: ${error.message}\n`);
       return 1;

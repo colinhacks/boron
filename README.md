@@ -47,15 +47,15 @@ curl -sS https://boron.sh/api/docs
 Or install the zero-dependency [`boron-cli`](packages/cli) package (`npm install -g boron-cli` or `npx boron-cli`):
 
 ```bash
-# Pipe colored output
+# Run a command locally (keeps colors via PTY and renders "$ <cmd>" + output)
+boron -- git diff --stat HEAD~1
+
+# Run multiple commands in sequence in one screenshot
+boron -x "git branch --show-current" -x "git diff --stat HEAD~1"
+
+# Pipe output or re-render a tweaked boron.sh URL straight to disk
 FORCE_COLOR=1 pnpm test | boron -o test.png --title "pnpm test"
-
-# Run a command directly (captures colors via PTY)
-boron --theme dracula -o log.png -- git log --oneline -8
-
-# Screenshot source code or open straight in the editor
-boron src/index.ts -o code.svg --theme tokyo-night
-FORCE_COLOR=1 git status | boron --open
+boron "https://boron.sh/?v=1&content=z..." -o final.png
 
 # Read the live HTTP query parameter reference
 boron docs
