@@ -125,6 +125,11 @@
             <strong>Shares as a link.</strong> The whole document and its settings travel in the URL, so a link opens the
             same picture for whoever receives it.
           </li>
+          <li>
+            <strong>Scriptable via HTTP API and CLI.</strong> Call <code>https://boron.sh/api/render</code> directly or
+            use the <code>boron</code> CLI to generate images without opening a browser. Inspect every query parameter at
+            <a href="/api/docs"><code>/api/docs</code></a>.
+          </li>
         </ul>
 
         <h2>How to take a terminal screenshot with the colors kept</h2>
@@ -189,8 +194,9 @@
         </p>
         <h3>Does anything get uploaded?</h3>
         <p>
-          No. There is no server; parsing and rendering happen in your browser. A share link carries the document in the
-          URL itself.
+          In the web editor, nothing is uploaded: parsing and rendering happen in your browser, and a share link carries
+          the document in the URL itself. The optional HTTP API (<code>/api/render</code>) and CLI render on
+          <code>boron.sh</code> without storing your output.
         </p>
         <h3>Is the source available?</h3>
         <p>

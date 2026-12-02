@@ -21,7 +21,45 @@
 - **Eight themes** — Boron, VS Code Dark+, Dracula, Tokyo Night, Catppuccin Mocha, Nord, One Dark, Solarized Dark.
 - **Export PNG, SVG, JPEG or WebP**, or copy the image straight to the clipboard.
 - **Copy it back out as text** — raw ANSI, a runnable chalk snippet, or plain text. Mock up what you want a program to print, then hand an agent the escape sequence.
-- **Let an agent take the screenshot.** The [Boron skill](skills/boron/SKILL.md) turns a command's output into a saved image and a link that reopens it here. Install it with `npx skills add colinhacks/boron`.
+- **Use the HTTP API or CLI.** Hit `https://boron.sh/api/render` directly over HTTP or run the [`boron-cli`](packages/cli) wrapper to generate PNG, SVG, JPEG or WebP without opening a browser.
+- **Let an agent take the screenshot.** The [Boron skill](skills/boron/SKILL.md) uses the HTTP API and CLI to save an image and return an editable link. Install it with `npx skills add colinhacks/boron`.
+
+## HTTP API & CLI
+
+Generate screenshots directly over HTTP with `curl` (no install or browser required):
+
+```bash
+# POST raw ANSI from stdin (no URL length limit)
+FORCE_COLOR=1 git log --oneline -8 | \
+  curl -sS -X POST --data-binary @- \
+    "https://boron.sh/api/render?theme=tokyo-night&columns=auto&title=git+log" \
+    -o git-log.png
+
+# GET for short snippets and cacheable Markdown <img> tags
+curl -sS -G "https://boron.sh/api/render.png" \
+  --data-urlencode $'$ npm test\n\e[32m✓\e[0m 42 passed' \
+  -d theme=dracula -d title="npm test" -o out.png
+
+# Fetch all query parameters, themes, backdrops and examples
+curl -sS https://boron.sh/api/docs
+```
+
+Or use the zero-dependency [`boron` CLI](packages/cli) wrapper:
+
+```bash
+# Pipe colored output
+FORCE_COLOR=1 pnpm test | boron -o test.png --title "pnpm test"
+
+# Run a command directly (captures colors via PTY)
+boron --theme dracula -o log.png -- git log --oneline -8
+
+# Screenshot source code or open straight in the editor
+boron src/index.ts -o code.svg --theme tokyo-night
+FORCE_COLOR=1 git status | boron --open
+
+# Read the live HTTP query parameter reference
+boron docs
+```
 
 <p align="center">
   <img src="public/example.png" alt="An exported terminal block showing a dev server starting, with a colored prompt, underlined links, a filled project name and a green READY badge">

@@ -4,5 +4,16 @@
   "installCommand": "curl -fsSL https://nubjs.com/install.sh | bash -s 0.6.0 && $HOME/.nub/bin/nub install",
   "buildCommand": "$HOME/.nub/bin/nub run build",
   "outputDirectory": "dist",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "functions": {
+    "api/*.ts": {
+      "includeFiles": "src/assets/fonts/*.woff2"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/render.:format(png|svg|jpg|jpeg|webp)",
+      "destination": "/api/render?format=:format"
+    }
+  ]
 }

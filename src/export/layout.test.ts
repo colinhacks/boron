@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ASPECT_PRESETS, aspectById, fitToCanvas } from "./layout.ts";
+import { parseAnsi } from "../core/ansi.ts";
+import { documentToRenderLines, parsedLinesToDocument } from "../core/document.ts";
+import { themeById } from "../core/themes.ts";
+import { ASPECT_PRESETS, DEFAULT_FRAME, aspectById, computeLayout, fitToCanvas } from "./layout.ts";
 
 const OG = aspectById("og")!;
 
@@ -76,5 +79,45 @@ describe("fitToCanvas", () => {
         expect(fit.y + height! * fit.scale).toBeCloseTo(preset.height - fit.y, 9);
       }
     }
+  });
+});
+
+describe("computeLayout", () => {
+  const theme = themeById("boron");
+
+  it("computes exact grid geometry without a browser canvas", () => {
+    const lines = documentToRenderLines(parsedLinesToDocument(parseAnsi("$ npm test\n\x1b[32m✓\x1b[0m passed")));
+    const layout = computeLayout(lines, theme, DEFAULT_FRAME);
+
+    expect(layout.fontSize).toBe(15);
+    expect(layout.lineHeight).toBe(23);
+    expect(layout.charWidth).toBe(9);
+    expect(layout.halfLeading).toBe(1.5);
+    expect(layout.wrapWidth).toBe(80 * 9);
+    expect(layout.lines).toHaveLength(2);
+    // Line 0 splits "$ " (2 chars = 18px) and "npm test" (8 chars = 72px)
+    expect(layout.lines[0]!.spans.map((s) => [s.text, s.x, s.width])).toEqual([
+      ["$ ", 24, 18],
+      ["npm test", 42, 72],
+    ]);
+    // Baseline sits at top + halfLeading (1.5) + ascent (15) = top + 16.5
+    expect(layout.lines[0]!.baseline - layout.lines[0]!.top).toBe(16.5);
+  });
+
+  it("widens the terminal block to fit wide CJK or emoji rows without clipping", () => {
+    const lines = documentToRenderLines(parsedLinesToDocument(parseAnsi("🚀".repeat(12))));
+    const layout = computeLayout(lines, theme, { ...DEFAULT_FRAME, columns: 10 });
+    // First wrapped row holds 10 emoji = 20 cells = 180px > wrapWidth (90px)
+    expect(layout.widest).toBe(180);
+    expect(layout.terminal.width).toBe(180 + 48);
+  });
+
+  it("scales all measurements onto a fixed aspect canvas", () => {
+    const lines = documentToRenderLines(parsedLinesToDocument(parseAnsi("$ echo hi\nhi")));
+    const layout = computeLayout(lines, theme, { ...DEFAULT_FRAME, aspect: "og" });
+    expect(layout.width).toBe(1200);
+    expect(layout.height).toBe(630);
+    expect(layout.contentScale).toBeGreaterThan(1);
+    expect(layout.fontSize).toBeCloseTo(15 * layout.contentScale, 9);
   });
 });

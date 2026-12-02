@@ -94,7 +94,5 @@ Because entries are immutable and content-addressed there is no invalidation pro
 
 1. ~~Move the payload to the query string.~~ Done.
 2. ~~Self-host the font, replace the four latin subsets.~~ Done — as Nerd-Font-patched JetBrains Mono rather than the plain upstream release, which closes the icon gap at the same time. See [fonts.md](fonts.md).
-3. Make `computeLayout` pure (`wcwidth` widths, constant metrics). The one risky step: measured widths shift slightly, so every existing link and saved workspace re-lays-out. They still decode; they just get correct widths.
-4. Add the middleware, the image route and the resvg rasterizer, with the cache headers above.
-
-Step 3 is the real work left and stands on its own merits. Step 4 is small once it is done — and note that resvg will need the font bytes handed to it, which now means the icon face too whenever the payload contains one.
+3. ~~Make `computeLayout` pure (`wcwidth` widths, constant metrics) and ship the serverless `resvg` renderer.~~ Done — [src/core/cell-width.ts](../src/core/cell-width.ts), [src/export/layout.ts](../src/export/layout.ts), [src/export/svg-core.ts](../src/export/svg-core.ts), [src/server/render.ts](../src/server/render.ts), and [api/render.ts](../api/render.ts) now serve PNG, SVG, JPEG and WebP on Vercel directly from the bundled `.woff2` files via `@resvg/resvg-wasm` with immutable CDN caching on `GET`.
+4. Add dynamic `og:image` middleware on `/` pointing `?content=` links at `/api/render.png?aspect=og&...` (optional next step; `/` currently stays purely static).

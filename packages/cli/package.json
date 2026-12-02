@@ -1,0 +1,40 @@
+{
+  "name": "boron-cli",
+  "version": "0.1.0",
+  "description": "CLI for boron.sh — gorgeous, editable terminal screenshots from ANSI output or source code.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://boron.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/colinhacks/boron.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/colinhacks/boron/issues"
+  },
+  "keywords": [
+    "boron",
+    "terminal",
+    "screenshot",
+    "ansi",
+    "cli",
+    "svg",
+    "png",
+    "code"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "boron": "./bin/boron.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

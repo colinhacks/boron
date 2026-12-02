@@ -1,8 +1,9 @@
+import { displayWidth } from "../core/cell-width.ts";
 import { resolveStyle, type ResolvedStyle } from "../core/style.ts";
 import type { Theme } from "../core/themes.ts";
 import type { RenderLine } from "../core/types.ts";
 import { wrapRenderLines } from "../core/wrap.ts";
-import { FONT_FAMILY } from "./fonts.ts";
+import { FONT_FAMILY } from "./font-meta.ts";
 
 /**
  * Space between the terminal edge and its text. Fixed rather than tunable: it
@@ -190,49 +191,53 @@ export interface Layout {
   height: number;
 }
 
-let measureContext: CanvasRenderingContext2D | null = null;
+/**
+ * Advance per cell of the bundled JetBrains Mono Nerd Font. Every one of its
+ * 12,121 mapped glyphs across all four faces advances exactly `0.600 em`
+ * (`9.000px` at `FONT_SIZE = 15`) — see wiki/fonts.md.
+ */
+export const CHAR_WIDTH_RATIO = 0.6;
 
-function context(): CanvasRenderingContext2D {
-  if (!measureContext) {
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("2D canvas is unavailable");
-    measureContext = ctx;
-  }
-  return measureContext;
-}
+/**
+ * Vertical font metrics of `Boron Mono` (`JetBrainsMono NFM`, `hhea` ascent
+ * 1020 / descent -300 per 1000 UPM), matching Chrome's `fontBoundingBoxAscent`
+ * (`15px`) and `fontBoundingBoxDescent` (`5px`) at `FONT_SIZE = 15`.
+ *
+ * Keeping these as constants derived from the bundled typeface makes layout
+ * pure — identical in the browser, in Vitest, and on serverless functions — so
+ * the DOM preview, Canvas2D export, SVG export, and server-side PNGs put every
+ * baseline on the same pixel.
+ */
+const FONT_ASCENT_PX = 15;
+const FONT_DESCENT_PX = 5;
 
 export function fontString(fontSize: number, bold: boolean, italic: boolean): string {
   return `${italic ? "italic " : ""}${bold ? 700 : 400} ${fontSize}px ${FONT_FAMILY}`;
 }
 
-function measureWidth(text: string, fontSize: number, bold: boolean, italic: boolean): number {
+function measureWidth(text: string, fontSize: number): number {
   if (text.length === 0) return 0;
-  const ctx = context();
-  ctx.font = fontString(fontSize, bold, italic);
-  return ctx.measureText(text).width;
+  return displayWidth(text) * fontSize * CHAR_WIDTH_RATIO;
 }
 
 /**
- * Half-leading from real font metrics, so the canvas, the SVG and the browser's
- * own `line-height` all put the baseline in the same place.
+ * Half-leading from the bundled font's metrics, so the canvas, the SVG, the
+ * server renderer, and the browser's own `line-height` all put the baseline in
+ * the same place.
  *
  * `halfLeading` is also what the editor pads a background-filled run by: the
  * browser paints an inline background over the font's content box only, while a
  * terminal fills the whole cell.
  */
 function leading(fontSize: number, lineHeight: number): { baseline: number; halfLeading: number } {
-  const ctx = context();
-  ctx.font = fontString(fontSize, false, false);
-  const metrics = ctx.measureText("Mg");
-  const ascent = metrics.fontBoundingBoxAscent || fontSize * 0.8;
-  const descent = metrics.fontBoundingBoxDescent || fontSize * 0.2;
+  const ascent = (FONT_ASCENT_PX / FONT_SIZE) * fontSize;
+  const descent = (FONT_DESCENT_PX / FONT_SIZE) * fontSize;
   const halfLeading = (lineHeight - (ascent + descent)) / 2;
   return { baseline: halfLeading + ascent, halfLeading };
 }
 
 function measureCharWidth(fontSize: number): number {
-  return measureWidth("M", fontSize, false, false);
+  return fontSize * CHAR_WIDTH_RATIO;
 }
 
 function chromeHeightFor(frame: FrameSettings): number {
@@ -263,7 +268,7 @@ export function computeLayout(
     for (const span of line.spans) {
       if (span.text.length === 0) continue;
       const style = resolveStyle(span.marks, span.role, theme);
-      const width = measureWidth(span.text, fontSize, style.bold, style.italic);
+      const width = measureWidth(span.text, fontSize);
       spans.push({ text: span.text, x, width, style });
       x += width;
     }
@@ -275,7 +280,7 @@ export function computeLayout(
     return Math.max(max, last ? last.x + last.width - TERMINAL_PADDING : 0);
   }, 0);
 
-  const titleWidth = frame.showChrome && frame.title ? measureWidth(frame.title, fontSize * 0.85, false, false) : 0;
+  const titleWidth = frame.showChrome && frame.title ? measureWidth(frame.title, fontSize * 0.85) : 0;
   // Traffic lights on the left need matching space on the right for the title to stay centered.
   const chromeMinimum = titleWidth > 0 ? titleWidth + chromeHeight * 3 : 0;
 
