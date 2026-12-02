@@ -77,7 +77,7 @@ Output
 
 Appearance (same vocabulary as boron.sh/api/render)
   -t, --theme <id>          Theme id (run \`boron themes\` to list)
-  -b, --backdrop <id>       Backdrop id, "none", or #rrggbb (run \`boron backdrops\`)
+  -b, --backdrop <id>       Backdrop id, "solid:<id>", "none", #rrggbb, or #rrggbb,#rrggbb[@angle]
   -l, --language <id>       Syntax mode: auto, ansi, or language id (run \`boron languages\`)
   -w, --columns <n|auto>    Width in columns (1–400) or "auto" (default: auto)
       --title <text>        Centered window title (up to 200 chars)
@@ -88,6 +88,7 @@ Appearance (same vocabulary as boron.sh/api/render)
       --radius <px>         Window corner radius (0–200, default: 12)
       --shadow <0-100>      Drop shadow strength (0–100, default: 100)
       --scale <n>           Raster scale factor (0.5–3, default: 2)
+  -p, --param <key=value>   Forward an extra API query parameter (repeatable)
 
 Execution
   -x, --exec <cmd>          Execute a shell command and capture its output
@@ -218,6 +219,13 @@ function buildStyleParams(values, titleBar, resolvedColumns, language) {
   if (resolvedColumns !== undefined) params.set("columns", String(resolvedColumns));
   if (values.aspect !== undefined) params.set("aspect", values.aspect);
   if (language !== undefined) params.set("language", language);
+  for (const raw of values.param ?? []) {
+    const eq = raw.indexOf("=");
+    if (eq <= 0) {
+      throw new Error(`Invalid --param "${raw}". Expected key=value.`);
+    }
+    params.set(raw.slice(0, eq), raw.slice(eq + 1));
+  }
   return params;
 }
 
@@ -473,6 +481,7 @@ export async function runCli(rawArgv, io = {}) {
         radius: { type: "string" },
         shadow: { type: "string" },
         scale: { type: "string" },
+        param: { type: "string", short: "p", multiple: true },
         exec: { type: "string", short: "x" },
         copy: { type: "boolean", short: "c", default: false },
         link: { type: "boolean", default: false },
@@ -576,7 +585,13 @@ export async function runCli(rawArgv, io = {}) {
   const columnsRaw = values.columns ?? "auto";
   const resolvedColumns = columnsRaw.toLowerCase() === "auto" ? autoColumns(content) : columnsRaw;
   const language = values.language ?? inferredLanguage;
-  const styleParams = buildStyleParams(values, titleBar, resolvedColumns, language);
+  let styleParams;
+  try {
+    styleParams = buildStyleParams(values, titleBar, resolvedColumns, language);
+  } catch (error) {
+    stderr.write(`boron: ${error.message}\n`);
+    return 1;
+  }
 
   const localShareUrl = buildLocalShareUrl(origin, content, styleParams);
   const renderGetUrl = buildRenderGetUrl(origin, content, styleParams, format, values.scale);

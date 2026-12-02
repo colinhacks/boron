@@ -143,3 +143,26 @@ test("reads file, infers language from extension, and writes to stdout with -o -
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("forwards repeatable -p/--param key=value pairs verbatim to the HTTP API", async () => {
+  let requestedUrl = "";
+  const fetch = async (url) => {
+    requestedUrl = String(url);
+    return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+      status: 200,
+      headers: { "Content-Type": "image/png" },
+    });
+  };
+
+  const io = captureIo({ fetch, isStdinTty: false, readStdin: async () => "hello" });
+  const code = await runCli(["-o", "-", "-b", "#1e3a8a,#9333ea@45", "-p", "grain=20", "--param", "foo=bar=baz"], io);
+  assert.equal(code, 0);
+  const parsed = new URL(requestedUrl);
+  assert.equal(parsed.searchParams.get("backdrop"), "#1e3a8a,#9333ea@45");
+  assert.equal(parsed.searchParams.get("grain"), "20");
+  assert.equal(parsed.searchParams.get("foo"), "bar=baz");
+
+  const badIo = captureIo({ fetch, isStdinTty: false, readStdin: async () => "hello" });
+  assert.equal(await runCli(["-o", "-", "-p", "missing-equals"], badIo), 1);
+  assert.match(badIo.stderrText, /Invalid --param/);
+});

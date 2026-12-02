@@ -129,10 +129,16 @@ export function buildApiDocs(baseUrl: string = DEFAULT_BASE_URL): ApiDocsSchema 
         name: PARAM.backdrop,
         cliFlag: "--backdrop, -b",
         type: "string",
-        values: [...backdropIds, "solid:<id>", "#rrggbb", "#rrggbb,#rrggbb[@angle]"],
+        values: [
+          ...backdropIds,
+          "<hue>:<pastel|vivid|deep>[:<0-180>]",
+          "solid:<id>[:<pastel|vivid|deep>]",
+          "#rrggbb",
+          "#rrggbb,#rrggbb[@angle]",
+        ],
         default: DEFAULT_BACKGROUND_ID,
         description:
-          "Named backdrop gradient, `solid:<id>` flat preset, `none` for transparent, `#rrggbb` flat fill, or `#rrggbb,#rrggbb[,...][@angle]` custom gradient.",
+          "Named backdrop gradient (rainbow hues accept optional `:pastel`/`:vivid`/`:deep` tone and `:0`–`:180` hue spread, default vivid at 90°), `solid:<id>` flat preset, `none` for transparent, `#rrggbb` flat fill, or `#rrggbb,#rrggbb[,...][@angle]` custom gradient.",
       },
       {
         name: "language",
@@ -234,7 +240,8 @@ export function buildApiDocs(baseUrl: string = DEFAULT_BASE_URL): ApiDocsSchema 
       "X-Boron-Link": "Shareable `boron.sh` URL that reopens this exact rendered picture in the editor (omitted when >7.5 KB).",
       "X-Boron-Width": "Rendered pixel width.",
       "X-Boron-Height": "Rendered pixel height.",
-      "Cache-Control": "Immutable CDN cache on GET (`public, max-age=31536000, immutable`); `no-store` on POST.",
+      "Cache-Control":
+        "CDN-cached on GET (`public, max-age=3600, s-maxage=31536000, stale-while-revalidate=86400`; auto-purged on deploy); `no-store` on POST.",
     },
     limits: API_LIMITS,
     examples: [
@@ -269,7 +276,7 @@ export function formatApiDocsText(docs: ApiDocsSchema): string {
     `${docs.baseUrl}`,
     "",
     "Endpoints",
-    `  GET  ${docs.endpoints.render}              Render screenshot from query params (CDN-cached, immutable)`,
+    `  GET  ${docs.endpoints.render}              Render screenshot from query params (CDN-cached)`,
     `  GET  ${docs.endpoints.renderWithExt}  Same as above, with format inferred from extension`,
     `  POST ${docs.endpoints.render}              Render from raw text/ANSI body or JSON (no URL length cap)`,
     `  GET  ${docs.endpoints.docs}                This documentation (?format=json or Accept: application/json for schema)`,
@@ -299,7 +306,7 @@ export function formatApiDocsText(docs: ApiDocsSchema): string {
     `  ${docs.themes.map((t) => `${t.id} (${t.name})`).join(", ")}`,
     "",
     "Backdrops",
-    `  ${docs.backdrops.map((b) => `${b.id} (${b.name})`).join(", ")}, or #rrggbb`,
+    `  ${docs.backdrops.map((b) => `${b.id} (${b.name})`).join(", ")}, solid:<id>, #rrggbb, or #rrggbb,#rrggbb[@angle]`,
     "",
     "Languages",
     `  auto, ansi, ${docs.languages.map((l) => l.id).join(", ")}`,

@@ -324,7 +324,9 @@ export async function handleRenderRequest(request: Request): Promise<Response> {
       "X-Boron-Width": String(rendered.width),
       "X-Boron-Height": String(rendered.height),
       "Cache-Control":
-        request.method === "GET" ? "public, max-age=31536000, s-maxage=31536000, immutable" : "no-store",
+        request.method === "GET"
+          ? "public, max-age=3600, s-maxage=31536000, stale-while-revalidate=86400"
+          : "no-store",
     };
     if (link.length <= MAX_LINK_HEADER_LENGTH) {
       headers["X-Boron-Link"] = link;

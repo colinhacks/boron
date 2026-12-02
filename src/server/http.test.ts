@@ -53,7 +53,7 @@ describe("HTTP render endpoint", () => {
     ["jpeg", "image/jpeg", (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
     ["webp", "image/webp", (b: Uint8Array) => new TextDecoder().decode(b.slice(0, 4)) === "RIFF"],
   ] as const) {
-    it(`renders ${format.toUpperCase()} from GET ?text= with immutable cache headers`, async () => {
+    it(`renders ${format.toUpperCase()} from GET ?text= with CDN cache headers`, async () => {
       const url = new URL("https://boron.sh/api/render");
       url.searchParams.set("text", ansiSample);
       url.searchParams.set("theme", "dracula");
@@ -63,7 +63,7 @@ describe("HTTP render endpoint", () => {
       const res = await handleRenderRequest(new Request(url));
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain(contentType);
-      expect(res.headers.get("cache-control")).toContain("immutable");
+      expect(res.headers.get("cache-control")).toContain("s-maxage=31536000");
       expect(res.headers.get("x-boron-link")).toContain("https://boron.sh/?");
       expect(Number(res.headers.get("x-boron-width"))).toBeGreaterThan(0);
       expect(Number(res.headers.get("x-boron-height"))).toBeGreaterThan(0);

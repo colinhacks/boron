@@ -30,7 +30,13 @@ boron --theme dracula -o log.png -- git log --oneline -8
 Pass a source file to auto-highlight by file extension:
 
 ```bash
-boron src/index.ts -o code.svg --theme tokyo-night --backdrop ember
+boron src/index.ts -o code.svg --theme tokyo-night --backdrop amber
+```
+
+Pass custom gradients (`#rrggbb,#rrggbb[@angle]`), flat presets (`solid:<id>`), or any future API query parameter with `-p` / `--param`:
+
+```bash
+boron --backdrop "#1e3a8a,#9333ea@45" -o grad.png -- git status
 ```
 
 Copy an image straight to the clipboard or open piped output in the live web editor:
