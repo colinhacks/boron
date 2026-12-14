@@ -71,3 +71,13 @@ node scripts/build-assets.mjs   # → public/*.svg
 The cell grid, the gaps and the color ramp live as data at the top of `build-assets.mjs`, so retuning the mark is a one-line change that propagates to every asset. `src/ui/Logo.tsx` mirrors the same geometry for the in-app header and has to be updated alongside it.
 
 Requires `rsvg-convert` (`brew install librsvg`) and ImageMagick.
+
+## Releasing `boron-cli`
+
+`packages/cli` (`boron-cli`) publishes to npm through **Stager** (stage-only GitHub Actions OIDC trusted publishing), never from a laptop:
+
+1. Bump `version` in `packages/cli/package.json` and commit + push to `main` (inert by itself — `.github/workflows/release.yml` is `workflow_dispatch` only).
+2. Dispatch `release.yml`: `lowkey --reason "Release boron-cli@<ver>" -- gh workflow run release.yml -R colinhacks/boron`.
+3. Approve the held `npm` environment deployment via Lowkey (`gh api -X POST repos/colinhacks/boron/actions/runs/<run>/pending_deployments ...`).
+4. Once `stage` finishes, run `stager ask 'boron-cli@<ver>'` and wait with `stager await 'boron-cli@<ver>'`. Stager approves on npm with one 2FA code and resumes `release-approval`, after which `finish` smoke-installs `boron-cli` and creates GitHub release `boron-cli-v<ver>`.
+5. After `registry.npmjs.org/boron-cli` serves `<ver>`, update the pinned `npx boron-cli@<ver>` version in `skills/boron/SKILL.md`.

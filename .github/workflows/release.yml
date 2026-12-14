@@ -1,0 +1,233 @@
+name: Release boron-cli on npm
+on:
+  # Dispatch only, matching colinhacks/dotschema, colinhacks/motherload and colinhacks/zod.
+  # A `workflow_dispatch` requires a GitHub session or token with write access; a stolen git push
+  # credential carries neither, so bumping packages/cli/package.json on main is inert until a
+  # maintainer dispatches `gh workflow run release.yml -R colinhacks/boron`, approves the `npm`
+  # environment, and approves the staged version on npm with 2FA via `stager`.
+  #
+  # One run, three release jobs:
+  #   - `stage` puts `boron-cli` in npm's staged queue via stage-only OIDC trusted publishing.
+  #   - `approval` holds on the `release-approval` environment (no runner, up to 30 days) until
+  #     `stager` approves the staged version on npm and resumes the run.
+  #   - `finish` verifies npm serves the version, smoke-installs it, and creates the GitHub release.
+  workflow_dispatch:
+
+# One release at a time, held across the approval wait; never cancel mid-`npm stage publish`.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    name: Test boron-cli
+    steps:
+      # A step, not a job-level `if:`: a skipped job is silent and would look green having released nothing.
+      - name: Refuse to release from any ref but main
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::release.yml runs from main only, got $GITHUB_REF"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+
+      - name: Run CLI unit tests and verify package tarball
+        working-directory: packages/cli
+        run: |
+          node --test test/*.test.mjs
+          node bin/boron.mjs --version
+          npm pack --dry-run
+
+  stage:
+    needs: test
+    runs-on: ubuntu-latest
+    # Required reviewer (`colinhacks`) + `main`-only deployment branch policy.
+    # npm's trusted publisher for `boron-cli` is bound to this workflow and this environment, stage-only.
+    environment: npm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.version.outputs.name }}
+      served: ${{ steps.served.outputs.served }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org/
+
+      # `npm stage publish` landed in npm 11.15. Install into a private prefix under $RUNNER_TEMP
+      # so we never hit EACCES on /usr/local.
+      - name: Install an npm CLI that can stage
+        run: |
+          prefix="$RUNNER_TEMP/npm-cli"
+          npm install -g --prefix "$prefix" npm@11
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          export PATH="$prefix/bin:$PATH"
+          v="$(npm --version)"
+          [ "$(printf '%s\n11.15.0\n' "$v" | sort -V | head -1)" = "11.15.0" ] \
+            || { echo "::error::npm $v cannot stage (need >= 11.15)"; exit 1; }
+          echo "npm $v at $(command -v npm)"
+
+      - name: Resolve package name and version
+        id: version
+        run: |
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          name="$(node -p "require('./packages/cli/package.json').name")"
+          {
+            echo "version=$version"
+            echo "name=$name"
+          } >> "$GITHUB_OUTPUT"
+          echo "releasing $name at $version"
+
+      - name: Stage the package on npm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash .github/scripts/npm-stage-publish.sh packages/cli --provenance --access public
+
+      - name: Check whether npm serves the package
+        id: served
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NAME: ${{ steps.version.outputs.name }}
+        run: |
+          served=true
+          curl -sf "https://registry.npmjs.org/$NAME/$VERSION" > /dev/null || served=false
+          echo "served=$served" >> "$GITHUB_OUTPUT"
+          if [ "$served" = true ]; then echo "$NAME is served at $VERSION; no approval to wait for"; fi
+
+      - name: Say how to approve
+        if: steps.served.outputs.served != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NAME: ${{ steps.version.outputs.name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## Staged on npm, waiting for approval"
+            echo
+            echo "- \`$NAME@$VERSION\`"
+            echo
+            echo 'The version is not installable until the maintainer approves it with 2FA. This run is now held on the `release-approval` environment, with no runner, for up to 30 days. It resumes when that deployment is approved, and `finish` checks the registry before creating the GitHub release.'
+            echo
+            echo '```'
+            echo "stager ask '$NAME@$VERSION'      # posts the notification + card: Approve, then ONE authenticator code"
+            echo "stager reject '$NAME@$VERSION'   # drop the staged version and fail this run"
+            echo "stager await '$NAME@$VERSION'    # block until npm serves the version"
+            echo '```'
+            echo
+            echo "Without stager: approve on npmjs.com (Staged Packages) or \`npm stage approve <id>\` (\`npm stage list $NAME\`), then approve the pending \`release-approval\` deployment on $RUN_URL."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  approval:
+    # Held by the environment's required reviewer, with no runner, for up to 30 days.
+    # Stager resumes this once the staged version is approved on npm.
+    needs: stage
+    if: needs.stage.outputs.served != 'true'
+    runs-on: ubuntu-latest
+    environment: release-approval
+    permissions: {}
+    steps:
+      - env:
+          VERSION: ${{ needs.stage.outputs.version }}
+        run: echo "resuming; finish checks that npm serves boron-cli@$VERSION"
+
+  finish:
+    needs: [stage, approval]
+    if: ${{ !cancelled() && needs.stage.result == 'success' && (needs.approval.result == 'success' || (needs.approval.result == 'skipped' && needs.stage.outputs.served == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    steps:
+      # Wait until npm serves the approved version (absorbs npm's post-approval review window).
+      - name: Wait for npm to serve the package
+        env:
+          VERSION: ${{ needs.stage.outputs.version }}
+          NAME: ${{ needs.stage.outputs.name }}
+        run: |
+          deadline=$(( $(date +%s) + 340 * 60 ))
+          i=0
+          until curl -sf "https://registry.npmjs.org/$NAME/$VERSION" > /dev/null; do
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::$NAME@$VERSION is still not served after 340 minutes; approve it with 2FA (stager), then re-run this job"
+              exit 1
+            fi
+            i=$((i + 1))
+            if [ $((i % 15)) -eq 0 ]; then echo "$NAME@$VERSION is not served yet ($i minutes)"; fi
+            sleep 60
+          done
+          echo "$NAME@$VERSION is live"
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+
+      - name: Smoke-install the published CLI
+        env:
+          VERSION: ${{ needs.stage.outputs.version }}
+          NAME: ${{ needs.stage.outputs.name }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/install-smoke"
+          mkdir -p "$dir" && cd "$dir"
+          npm init -y > /dev/null
+          npm install "$NAME@$VERSION" --no-audit --no-fund
+          installed="$(./node_modules/.bin/boron --version)"
+          [ "$installed" = "$VERSION" ] || { echo "::error::installed boron printed $installed, expected $VERSION"; exit 1; }
+          echo "verified boron-cli@$installed"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          NAME: ${{ needs.stage.outputs.name }}
+        run: |
+          tag="boron-cli-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already released"
+            exit 0
+          fi
+          prev="$(git describe --tags --match 'boron-cli-v*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)"
+          {
+            echo "Site: https://boron.sh"
+            echo
+            echo "## Package"
+            echo
+            echo "- [\`$NAME@$VERSION\`](https://www.npmjs.com/package/$NAME/v/$VERSION)"
+            echo
+            if [ -n "$prev" ]; then
+              echo "## Commits since $prev"
+              echo
+              git log --format='- %h %s' "$prev..$GITHUB_SHA" -- packages/cli
+            else
+              echo "## Commits"
+              echo
+              git log --format='- %h %s' "$GITHUB_SHA" -- packages/cli
+            fi
+          } > "$RUNNER_TEMP/release_notes.md"
+          gh release create "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$NAME v$VERSION" \
+            --notes-file "$RUNNER_TEMP/release_notes.md" \
+            || { echo "::error::could not create $tag at $GITHUB_SHA with the job token; create it with your own (gh release create $tag -R $GITHUB_REPOSITORY --target $GITHUB_SHA --title '$NAME v$VERSION' --notes-file <notes>), then re-run this job"; exit 1; }
